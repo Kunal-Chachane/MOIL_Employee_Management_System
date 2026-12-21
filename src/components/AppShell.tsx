@@ -1,0 +1,260 @@
+import React, { useState } from 'react';
+import {
+  LayoutDashboard,
+  Users,
+  BookUser,
+  GraduationCap,
+  FileSpreadsheet,
+  QrCode,
+  MessageSquareText,
+  BarChart3,
+  MessageSquareCode,
+  Link2,
+  FileDown,
+  ShieldCheck,
+  History,
+  Settings,
+  LogOut,
+  Menu,
+  X,
+  Search,
+  Upload,
+} from 'lucide-react';
+import { MOIL_LOGO_URL, NAV_ITEMS } from '../lib/constants';
+import { NavSectionId } from '../types';
+import { useAuth } from '../context/AuthContext';
+
+const ICON_MAP: Record<NavSectionId, React.ComponentType<{ className?: string }>> = {
+  dashboard: LayoutDashboard,
+  employees: Users,
+  directory: BookUser,
+  trainings: GraduationCap,
+  'training-records': FileSpreadsheet,
+  'qr-codes': QrCode,
+  feedback: MessageSquareText,
+  'feedback-analytics': BarChart3,
+  sms: MessageSquareCode,
+  surveymonkey: Link2,
+  reports: FileDown,
+  users: ShieldCheck,
+  'audit-logs': History,
+  settings: Settings,
+};
+
+interface AppShellProps {
+  activeSection: NavSectionId;
+  onSelectSection: (section: NavSectionId) => void;
+  globalSearch: string;
+  onGlobalSearchChange: (val: string) => void;
+  onOpenExcelImport: () => void;
+  children: React.ReactNode;
+}
+
+export function AppShell({
+  activeSection,
+  onSelectSection,
+  globalSearch,
+  onGlobalSearchChange,
+  onOpenExcelImport,
+  children,
+}: AppShellProps) {
+  const { profile, isAdmin, logout } = useAuth();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const visibleItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+  const groups = ['Core', 'Training & QR', 'Feedback & Integrations', 'Administration'] as const;
+  const activeItem = NAV_ITEMS.find((i) => i.id === activeSection);
+
+  const handleNavClick = (id: NavSectionId) => {
+    onSelectSection(id);
+    setMobileOpen(false);
+  };
+
+  const renderSidebarContent = () => (
+    <div className="flex flex-col h-full bg-[#0F2744] text-slate-200 select-none">
+      {/* Brand */}
+      <div className="h-16 px-5 flex items-center justify-between border-b border-white/10 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <img
+            src={MOIL_LOGO_URL}
+            alt="MOIL Limited official logo"
+            className="w-9 h-9 rounded-full bg-white p-0.5 object-contain shrink-0 shadow-sm"
+          />
+          <div className="min-w-0">
+            <span className="block font-display font-semibold text-white text-sm leading-tight whitespace-nowrap truncate">
+              MOIL Employee 360
+            </span>
+            <span className="block text-[10px] text-slate-300 leading-tight truncate mt-0.5">
+              Miniratna PSU · Nagpur
+            </span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileOpen(false)}
+          className="lg:hidden text-slate-300 hover:text-white p-1.5 rounded-md hover:bg-white/10 cursor-pointer"
+          aria-label="Close navigation"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-5" aria-label="Main navigation">
+        {groups.map((groupName) => {
+          const items = visibleItems.filter((i) => i.group === groupName);
+          if (items.length === 0) return null;
+          return (
+            <div key={groupName}>
+              <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400/90">
+                {groupName}
+              </p>
+              <div className="space-y-0.5">
+                {items.map((item) => {
+                  const Icon = ICON_MAP[item.id];
+                  const active = activeSection === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleNavClick(item.id)}
+                      aria-current={active ? 'page' : undefined}
+                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'bg-[#B91C1C] text-white shadow-sm'
+                          : 'text-slate-300 hover:bg-white/8 hover:text-white'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </nav>
+
+      {/* Account Footer */}
+      <div className="p-3 border-t border-white/10 shrink-0 bg-[#09182B]/40">
+        <div className="flex items-center gap-2.5 px-2 py-1.5">
+          <div className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center text-xs font-semibold text-white shrink-0">
+            {(profile?.displayName || profile?.email || 'U').slice(0, 1).toUpperCase()}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium text-white truncate">
+              {profile?.displayName || profile?.email}
+            </p>
+            <p className="text-[11px] text-slate-400 capitalize">
+              {profile?.role || 'viewer'} role
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={logout}
+            title="Sign out"
+            className="p-1.5 text-slate-300 hover:text-white hover:bg-white/10 rounded-md transition-colors shrink-0 cursor-pointer"
+            aria-label="Sign out"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-[#F8FAFC]">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen no-print border-r border-[#09182B]/20">
+        {renderSidebarContent()}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex no-print">
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-[2px]"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="relative w-64 max-w-[82vw] h-full z-10 shadow-2xl">
+            {renderSidebarContent()}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="h-16 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30 no-print">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="lg:hidden p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md -ml-2 cursor-pointer"
+              aria-label="Open navigation"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="flex items-center gap-2 text-sm min-w-0">
+              <span className="hidden sm:inline text-slate-400 whitespace-nowrap font-medium">
+                MOIL
+              </span>
+              <span className="hidden sm:inline text-slate-300">/</span>
+              <h1 className="font-display font-semibold text-slate-900 whitespace-nowrap truncate text-[15px]">
+                {activeItem?.label || 'Dashboard'}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="hidden md:flex items-center relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+              <input
+                type="text"
+                value={globalSearch}
+                onChange={(e) => {
+                  onGlobalSearchChange(e.target.value);
+                  if (
+                    activeSection !== 'directory' &&
+                    activeSection !== 'employees' &&
+                    e.target.value.trim().length > 1
+                  ) {
+                    onSelectSection('directory');
+                  }
+                }}
+                placeholder="Search Emp ID, name, mine..."
+                className="pl-9 pr-8 py-1.5 w-64 text-sm bg-slate-50 border border-slate-200 rounded-md transition-colors hover:border-slate-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F2744]/15 focus:border-[#0F2744]"
+              />
+              {globalSearch && (
+                <button
+                  type="button"
+                  onClick={() => onGlobalSearchChange('')}
+                  className="absolute right-2 p-0.5 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
+                  aria-label="Clear global search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={onOpenExcelImport}
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-white bg-[#B91C1C] hover:bg-[#991B1B] active:scale-[0.98] rounded-md transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Import Excel</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

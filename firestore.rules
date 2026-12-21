@@ -1,0 +1,445 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Primitives & Identity Helpers
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() && request.auth.token.email == 'kunalchachane59@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    function isActiveUser() {
+      return isAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isRating(val) {
+      return (val is int || val is float) && val >= 1 && val <= 5;
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt']) &&
+        isStr(data.uid, 128) &&
+        isStr(data.email, 200) &&
+        isStr(data.displayName, 120) &&
+        (data.role == 'admin' || data.role == 'viewer') &&
+        data.active is bool &&
+        isStr(data.createdAt, 64) &&
+        isStr(data.updatedAt, 64) &&
+        isOptStr(data, 'lastLoginAt', 64) &&
+        isOptStr(data, 'photoURL', 500) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt', 'lastLoginAt', 'photoURL']);
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['empNo', 'employeeName', 'mineName', 'deleted', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isStr(data.empNo, 64) && data.empNo.size() >= 1 &&
+        isStr(data.employeeName, 160) && data.employeeName.size() >= 1 &&
+        isStr(data.mineName, 120) &&
+        data.deleted is bool &&
+        isStr(data.createdBy, 128) &&
+        isStr(data.createdAt, 64) &&
+        isStr(data.updatedAt, 64) &&
+        isOptStr(data, 'grade', 64) &&
+        isOptStr(data, 'designation', 160) &&
+        isOptStr(data, 'batch', 64) &&
+        isOptStr(data, 'gender', 32) &&
+        isOptStr(data, 'executiveCategory', 64) &&
+        isOptStr(data, 'employmentStatus', 64) &&
+        isOptStr(data, 'employeeGroup', 80) &&
+        isOptStr(data, 'employeeSubgroup', 80) &&
+        isOptStr(data, 'employeeSubgroupText', 120) &&
+        isOptStr(data, 'department', 120) &&
+        isOptStr(data, 'personnelSubareaText', 160) &&
+        isOptStr(data, 'nameOfDepartment', 160) &&
+        isOptStr(data, 'dateOfRetirement', 40) &&
+        isOptStr(data, 'caste', 64) &&
+        isOptStr(data, 'mobileNumber', 32) &&
+        isOptStr(data, 'emailId', 200) &&
+        isOptStr(data, 'qrTokenId', 128) &&
+        isOptStr(data, 'deletedAt', 64) &&
+        isOptStr(data, 'deletedBy', 128) &&
+        (!('totalTrainings' in data) || (data.totalTrainings is number && data.totalTrainings >= 0 && data.totalTrainings <= 10000));
+    }
+
+    function isValidProgramme(data) {
+      return data.keys().hasAll(['trainingId', 'name', 'status', 'participantCount', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isStr(data.trainingId, 80) &&
+        isStr(data.name, 240) && data.name.size() >= 1 &&
+        (data.status == 'Scheduled' || data.status == 'Ongoing' || data.status == 'Completed') &&
+        data.participantCount is number && data.participantCount >= 0 && data.participantCount <= 100000 &&
+        isStr(data.createdBy, 128) &&
+        isStr(data.createdAt, 64) &&
+        isStr(data.updatedAt, 64) &&
+        isOptStr(data, 'venue', 200) &&
+        isOptStr(data, 'organizer', 200) &&
+        isOptStr(data, 'dateFrom', 40) &&
+        isOptStr(data, 'dateTo', 40) &&
+        isOptStr(data, 'locationType', 20) &&
+        isOptStr(data, 'mineName', 120) &&
+        isOptStr(data, 'department', 160) &&
+        isOptStr(data, 'feedbackFormId', 128) &&
+        isOptStr(data, 'description', 1000) &&
+        isOptStr(data, 'completedAt', 64);
+    }
+
+    function isValidTrainingRecord(data) {
+      return data.keys().hasAll(['empNo', 'employeeName', 'trainingName', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isStr(data.empNo, 64) &&
+        isStr(data.employeeName, 160) &&
+        isStr(data.trainingName, 240) &&
+        isStr(data.createdBy, 128) &&
+        isStr(data.createdAt, 64) &&
+        isStr(data.updatedAt, 64) &&
+        isOptStr(data, 'srNo', 40) &&
+        isOptStr(data, 'employeeDocId', 128) &&
+        isOptStr(data, 'grade', 64) &&
+        isOptStr(data, 'designation', 160) &&
+        isOptStr(data, 'batch', 64) &&
+        isOptStr(data, 'mineName', 120) &&
+        isOptStr(data, 'gender', 32) &&
+        isOptStr(data, 'executiveCategory', 64) &&
+        isOptStr(data, 'trainingProgrammeId', 128) &&
+        isOptStr(data, 'venue', 200) &&
+        isOptStr(data, 'trainingDateFrom', 40) &&
+        isOptStr(data, 'trainingDateTo', 40) &&
+        isOptStr(data, 'organizedBy', 200) &&
+        isOptStr(data, 'outsideInside', 40) &&
+        isOptStr(data, 'employmentStatus', 64) &&
+        isOptStr(data, 'employeeGroup', 80) &&
+        isOptStr(data, 'employeeSubgroup', 80) &&
+        isOptStr(data, 'employeeSubgroupText', 120) &&
+        isOptStr(data, 'department', 120) &&
+        isOptStr(data, 'personnelSubareaText', 160) &&
+        isOptStr(data, 'nameOfDepartment', 160) &&
+        isOptStr(data, 'dateOfRetirement', 40) &&
+        isOptStr(data, 'caste', 64) &&
+        isOptStr(data, 'mobileNumber', 32) &&
+        isOptStr(data, 'emailId', 200) &&
+        isOptStr(data, 'attendanceStatus', 40) &&
+        isOptStr(data, 'feedbackStatus', 40);
+    }
+
+    function isValidQrCode(data) {
+      return data.keys().hasAll(['employeeDocId', 'empNo', 'tokenHash', 'tokenPreview', 'active', 'regeneratedCount', 'generatedBy', 'generatedAt', 'updatedAt']) &&
+        isStr(data.employeeDocId, 128) &&
+        isStr(data.empNo, 64) &&
+        isStr(data.tokenHash, 128) &&
+        isStr(data.tokenPreview, 32) &&
+        data.active is bool &&
+        data.regeneratedCount is number && data.regeneratedCount >= 0 &&
+        isStr(data.generatedBy, 128) &&
+        isStr(data.generatedAt, 64) &&
+        isStr(data.updatedAt, 64) &&
+        isOptStr(data, 'revokedAt', 64) &&
+        isOptStr(data, 'employeeName', 160) &&
+        isOptStr(data, 'mineName', 120) &&
+        isOptStr(data, 'note', 300);
+    }
+
+    function isValidFeedbackForm(data) {
+      return data.keys().hasAll(['name', 'isDefault', 'active', 'questions', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isStr(data.name, 160) && data.name.size() >= 1 &&
+        data.isDefault is bool &&
+        data.active is bool &&
+        data.questions is list && data.questions.size() <= 40 &&
+        isStr(data.createdBy, 128) &&
+        isStr(data.createdAt, 64) &&
+        isStr(data.updatedAt, 64) &&
+        isOptStr(data, 'description', 500);
+    }
+
+    function isValidFeedbackRequest(data) {
+      return data.keys().hasAll(['employeeDocId', 'empNo', 'employeeName', 'trainingProgrammeId', 'trainingName', 'status', 'source', 'createdAt', 'updatedAt']) &&
+        isStr(data.employeeDocId, 128) &&
+        isStr(data.empNo, 64) &&
+        isStr(data.employeeName, 160) &&
+        isStr(data.trainingProgrammeId, 128) &&
+        isStr(data.trainingName, 240) &&
+        (data.status == 'Pending' || data.status == 'Submitted' || data.status == 'Reopened') &&
+        (data.source == 'Internal' || data.source == 'SurveyMonkey') &&
+        isStr(data.createdAt, 64) &&
+        isStr(data.updatedAt, 64) &&
+        isOptStr(data, 'mineName', 120) &&
+        isOptStr(data, 'department', 160) &&
+        isOptStr(data, 'maskedMobile', 32) &&
+        isOptStr(data, 'trainingId', 80) &&
+        isOptStr(data, 'feedbackFormId', 128) &&
+        isOptStr(data, 'smsStatus', 40) &&
+        isOptStr(data, 'submittedAt', 64) &&
+        isOptStr(data, 'reopenedAt', 64) &&
+        isOptStr(data, 'reopenedBy', 128) &&
+        isOptStr(data, 'lastReminderAt', 64) &&
+        isOptStr(data, 'nextReminderAt', 64) &&
+        isOptStr(data, 'surveyMonkeyResponseId', 128) &&
+        (!('reminderCount' in data) || (data.reminderCount is number && data.reminderCount >= 0 && data.reminderCount <= 10)) &&
+        (!('maxReminders' in data) || (data.maxReminders is number && data.maxReminders >= 0 && data.maxReminders <= 10));
+    }
+
+    function isValidFeedbackResponse(data) {
+      return data.keys().hasAll(['feedbackRequestId', 'empNo', 'trainingProgrammeId', 'overallSatisfaction', 'trainerKnowledge', 'contentQuality', 'usefulness', 'facilities', 'learningOutcomes', 'averageRating', 'source', 'submittedAt']) &&
+        isStr(data.feedbackRequestId, 128) &&
+        isStr(data.empNo, 64) &&
+        isStr(data.trainingProgrammeId, 128) &&
+        isRating(data.overallSatisfaction) &&
+        isRating(data.trainerKnowledge) &&
+        isRating(data.contentQuality) &&
+        isRating(data.usefulness) &&
+        isRating(data.facilities) &&
+        isRating(data.learningOutcomes) &&
+        isRating(data.averageRating) &&
+        (data.source == 'Internal' || data.source == 'SurveyMonkey') &&
+        isStr(data.submittedAt, 64) &&
+        isOptStr(data, 'employeeDocId', 128) &&
+        isOptStr(data, 'employeeName', 160) &&
+        isOptStr(data, 'mineName', 120) &&
+        isOptStr(data, 'department', 160) &&
+        isOptStr(data, 'trainingId', 80) &&
+        isOptStr(data, 'trainingName', 240) &&
+        isOptStr(data, 'suggestions', 2000) &&
+        isOptStr(data, 'externalResponseId', 128);
+    }
+
+    function isValidSmsNotification(data) {
+      return data.keys().hasAll(['feedbackRequestId', 'empNo', 'mobileNumber', 'messageType', 'provider', 'status', 'createdAt', 'updatedAt']) &&
+        isStr(data.feedbackRequestId, 128) &&
+        isStr(data.empNo, 64) &&
+        isStr(data.mobileNumber, 32) &&
+        (data.messageType in ['Invitation', 'Reminder_24h', 'Reminder_48h', 'Reminder_72h', 'Manual']) &&
+        (data.provider in ['MSG91', 'Twilio', 'NotConfigured']) &&
+        (data.status in ['Pending', 'Sent', 'Delivered', 'Failed', 'InvalidNumber', 'Cancelled']) &&
+        isStr(data.createdAt, 64) &&
+        isStr(data.updatedAt, 64) &&
+        isOptStr(data, 'employeeName', 160) &&
+        isOptStr(data, 'mineName', 120) &&
+        isOptStr(data, 'trainingProgrammeId', 128) &&
+        isOptStr(data, 'trainingName', 240) &&
+        isOptStr(data, 'messageBody', 1000) &&
+        isOptStr(data, 'providerMessageId', 160) &&
+        isOptStr(data, 'dltTemplateId', 80) &&
+        isOptStr(data, 'errorMessage', 500) &&
+        isOptStr(data, 'scheduledAt', 64) &&
+        isOptStr(data, 'sentAt', 64) &&
+        isOptStr(data, 'deliveredAt', 64);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['userId', 'userEmail', 'action', 'entityType', 'description', 'timestamp']) &&
+        isStr(data.userId, 128) &&
+        isStr(data.userEmail, 200) &&
+        isStr(data.action, 100) &&
+        isStr(data.entityType, 64) &&
+        isStr(data.description, 500) &&
+        isStr(data.timestamp, 64) &&
+        isOptStr(data, 'userRole', 32) &&
+        isOptStr(data, 'entityId', 128);
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // Connection check doc
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Users (PII restricted: own doc or Admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isSignedIn() && request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isSignedIn() && request.auth.uid == userId &&
+        isValidUser(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email == request.auth.token.email &&
+        (
+          (isBootstrapAdmin() && incoming().role == 'admin') ||
+          (!isBootstrapAdmin() && incoming().role == 'viewer')
+        );
+      allow update: if isValidId(userId) && isValidUser(incoming()) && (
+        isAdmin() ||
+        (
+          isSignedIn() &&
+          request.auth.uid == userId &&
+          incoming().role == existing().role &&
+          incoming().active == existing().active &&
+          incoming().uid == existing().uid &&
+          incoming().email == existing().email &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'lastLoginAt', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // Employees
+    match /employees/{employeeId} {
+      allow get: if isValidId(employeeId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(employeeId) && isAdmin() && isValidEmployee(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(employeeId) && isAdmin() && isValidEmployee(incoming());
+      allow delete: if isValidId(employeeId) && isAdmin();
+    }
+
+    // Training Programmes
+    match /training_programmes/{programmeId} {
+      allow get: if isValidId(programmeId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(programmeId) && isAdmin() && isValidProgramme(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(programmeId) && isAdmin() && isValidProgramme(incoming());
+      allow delete: if isValidId(programmeId) && isAdmin();
+    }
+
+    // Training Records
+    match /training_records/{recordId} {
+      allow get: if isValidId(recordId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(recordId) && isAdmin() && isValidTrainingRecord(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(recordId) && isAdmin() && isValidTrainingRecord(incoming());
+      allow delete: if isValidId(recordId) && isAdmin();
+    }
+
+    // Employee QR Codes (token hashes only, no sensitive PII)
+    match /employee_qr_codes/{qrId} {
+      allow get: if isValidId(qrId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(qrId) && isAdmin() && isValidQrCode(incoming()) && incoming().generatedBy == request.auth.uid;
+      allow update: if isValidId(qrId) && isAdmin() && isValidQrCode(incoming());
+      allow delete: if isValidId(qrId) && isAdmin();
+    }
+
+    // Feedback Forms (public single-get allowed so mobile feedback link can render questions)
+    match /feedback_forms/{formId} {
+      allow get: if isValidId(formId);
+      allow list: if isActiveUser();
+      allow create: if isValidId(formId) && isAdmin() && isValidFeedbackForm(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(formId) && isAdmin() && isValidFeedbackForm(incoming());
+      allow delete: if isValidId(formId) && isAdmin();
+    }
+
+    // Feedback Requests (unguessable 32+ char token doc IDs; NO unmasked phone/email/caste stored here)
+    match /feedback_requests/{requestId} {
+      allow get: if isValidId(requestId) && (isActiveUser() || requestId.size() >= 16);
+      allow list: if isActiveUser();
+      allow create: if isValidId(requestId) && isAdmin() && isValidFeedbackRequest(incoming());
+      allow update: if isValidId(requestId) && isValidFeedbackRequest(incoming()) && (
+        isAdmin() ||
+        (
+          requestId.size() >= 16 &&
+          (existing().status == 'Pending' || existing().status == 'Reopened') &&
+          incoming().status == 'Submitted' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'submittedAt', 'updatedAt']) &&
+          existsAfter(/databases/$(database)/documents/feedback_responses/$(requestId))
+        )
+      );
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // Feedback Responses (immutable duplicate-prevented 1:1 with requestId)
+    match /feedback_responses/{responseId} {
+      allow get: if isValidId(responseId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(responseId) && isValidFeedbackResponse(incoming()) &&
+        incoming().feedbackRequestId == responseId &&
+        exists(/databases/$(database)/documents/feedback_requests/$(responseId)) &&
+        (
+          isAdmin() ||
+          get(/databases/$(database)/documents/feedback_requests/$(responseId)).data.status in ['Pending', 'Reopened']
+        );
+      allow update: if isValidId(responseId) && isAdmin() && isValidFeedbackResponse(incoming());
+      allow delete: if isValidId(responseId) && isAdmin();
+    }
+
+    // SMS Notifications (Admin only — contains employee mobile numbers)
+    match /sms_notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(notificationId) && isAdmin() && isValidSmsNotification(incoming());
+      allow update: if isValidId(notificationId) && isAdmin() && isValidSmsNotification(incoming());
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    // SMS Delivery Logs (Admin only)
+    match /sms_delivery_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && incoming().keys().hasAll(['smsNotificationId', 'status', 'recordedBy', 'timestamp']);
+      allow update, delete: if false;
+    }
+
+    // SurveyMonkey Surveys
+    match /surveymonkey_surveys/{surveyDocId} {
+      allow get: if isValidId(surveyDocId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create, update, delete: if isValidId(surveyDocId) && isAdmin();
+    }
+
+    // SurveyMonkey Sync Logs (Admin only)
+    match /surveymonkey_sync_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin();
+      allow update, delete: if false;
+    }
+
+    // Audit Logs (Admin read, active user append on login/actions, immutable)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isSignedIn() && isValidAuditLog(incoming()) && incoming().userId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // App Settings (Admin write, active user read)
+    match /app_settings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveUser();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(settingId) && isAdmin();
+      allow delete: if false;
+    }
+  }
+}

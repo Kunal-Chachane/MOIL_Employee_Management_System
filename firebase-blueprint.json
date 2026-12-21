@@ -1,0 +1,334 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Application user profile with role-based access control (Admin or Viewer).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "viewer"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastLoginAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Master employee record preserving exact MOIL IDs and leading zeros.",
+      "type": "object",
+      "properties": {
+        "empNo": { "type": "string", "maxLength": 64 },
+        "employeeName": { "type": "string", "maxLength": 160 },
+        "grade": { "type": "string", "maxLength": 64 },
+        "designation": { "type": "string", "maxLength": 160 },
+        "batch": { "type": "string", "maxLength": 64 },
+        "mineName": { "type": "string", "maxLength": 120 },
+        "gender": { "type": "string", "maxLength": 32 },
+        "executiveCategory": { "type": "string", "maxLength": 64 },
+        "employmentStatus": { "type": "string", "maxLength": 64 },
+        "employeeGroup": { "type": "string", "maxLength": 80 },
+        "employeeSubgroup": { "type": "string", "maxLength": 80 },
+        "employeeSubgroupText": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 120 },
+        "personnelSubareaText": { "type": "string", "maxLength": 160 },
+        "nameOfDepartment": { "type": "string", "maxLength": 160 },
+        "dateOfRetirement": { "type": "string", "maxLength": 40 },
+        "caste": { "type": "string", "maxLength": 64 },
+        "mobileNumber": { "type": "string", "maxLength": 32 },
+        "emailId": { "type": "string", "maxLength": 200 },
+        "totalTrainings": { "type": "number" },
+        "qrTokenId": { "type": "string", "maxLength": 128 },
+        "deleted": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["empNo", "employeeName", "mineName", "deleted", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TrainingProgramme": {
+      "title": "TrainingProgramme",
+      "description": "Structured training programme managed by MOIL HR/L&D.",
+      "type": "object",
+      "properties": {
+        "trainingId": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 240 },
+        "venue": { "type": "string", "maxLength": 200 },
+        "organizer": { "type": "string", "maxLength": 200 },
+        "dateFrom": { "type": "string", "maxLength": 40 },
+        "dateTo": { "type": "string", "maxLength": 40 },
+        "locationType": { "type": "string", "enum": ["Inside", "Outside", ""] },
+        "mineName": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["Scheduled", "Ongoing", "Completed"] },
+        "feedbackFormId": { "type": "string", "maxLength": 128 },
+        "participantCount": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trainingId", "name", "status", "participantCount", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TrainingRecord": {
+      "title": "TrainingRecord",
+      "description": "Individual training participation row preserving all 26 Excel columns.",
+      "type": "object",
+      "properties": {
+        "srNo": { "type": "string", "maxLength": 40 },
+        "empNo": { "type": "string", "maxLength": 64 },
+        "employeeDocId": { "type": "string", "maxLength": 128 },
+        "employeeName": { "type": "string", "maxLength": 160 },
+        "trainingProgrammeId": { "type": "string", "maxLength": 128 },
+        "trainingName": { "type": "string", "maxLength": 240 },
+        "venue": { "type": "string", "maxLength": 200 },
+        "trainingDateFrom": { "type": "string", "maxLength": 40 },
+        "trainingDateTo": { "type": "string", "maxLength": 40 },
+        "organizedBy": { "type": "string", "maxLength": 200 },
+        "outsideInside": { "type": "string", "maxLength": 40 },
+        "mineName": { "type": "string", "maxLength": 120 },
+        "nameOfDepartment": { "type": "string", "maxLength": 160 },
+        "attendanceStatus": { "type": "string", "enum": ["Present", "Absent", "Completed", "Nominated"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["empNo", "employeeName", "trainingName", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EmployeeQrCode": {
+      "title": "EmployeeQrCode",
+      "description": "Permanent non-sensitive token mapping for employee QR identification.",
+      "type": "object",
+      "properties": {
+        "employeeDocId": { "type": "string", "maxLength": 128 },
+        "empNo": { "type": "string", "maxLength": 64 },
+        "tokenHash": { "type": "string", "maxLength": 128 },
+        "tokenPreview": { "type": "string", "maxLength": 32 },
+        "active": { "type": "boolean" },
+        "regeneratedCount": { "type": "number" },
+        "generatedBy": { "type": "string", "maxLength": 128 },
+        "generatedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeDocId", "empNo", "tokenHash", "tokenPreview", "active", "regeneratedCount", "generatedBy", "generatedAt", "updatedAt"]
+    },
+    "FeedbackForm": {
+      "title": "FeedbackForm",
+      "description": "Customizable internal feedback form template.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 500 },
+        "isDefault": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "isDefault", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FeedbackRequest": {
+      "title": "FeedbackRequest",
+      "description": "Unique employee-training feedback link/QR record without sensitive PII.",
+      "type": "object",
+      "properties": {
+        "employeeDocId": { "type": "string", "maxLength": 128 },
+        "empNo": { "type": "string", "maxLength": 64 },
+        "employeeName": { "type": "string", "maxLength": 160 },
+        "mineName": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 160 },
+        "maskedMobile": { "type": "string", "maxLength": 32 },
+        "trainingProgrammeId": { "type": "string", "maxLength": 128 },
+        "trainingId": { "type": "string", "maxLength": 80 },
+        "trainingName": { "type": "string", "maxLength": 240 },
+        "feedbackFormId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Pending", "Submitted", "Reopened"] },
+        "smsStatus": { "type": "string", "maxLength": 40 },
+        "reminderCount": { "type": "number" },
+        "source": { "type": "string", "enum": ["Internal", "SurveyMonkey"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeDocId", "empNo", "employeeName", "trainingProgrammeId", "trainingName", "status", "source", "createdAt", "updatedAt"]
+    },
+    "FeedbackResponse": {
+      "title": "FeedbackResponse",
+      "description": "Submitted feedback response linked 1-to-1 to a feedback request.",
+      "type": "object",
+      "properties": {
+        "feedbackRequestId": { "type": "string", "maxLength": 128 },
+        "employeeDocId": { "type": "string", "maxLength": 128 },
+        "empNo": { "type": "string", "maxLength": 64 },
+        "employeeName": { "type": "string", "maxLength": 160 },
+        "mineName": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 160 },
+        "trainingProgrammeId": { "type": "string", "maxLength": 128 },
+        "trainingId": { "type": "string", "maxLength": 80 },
+        "trainingName": { "type": "string", "maxLength": 240 },
+        "overallSatisfaction": { "type": "number" },
+        "trainerKnowledge": { "type": "number" },
+        "contentQuality": { "type": "number" },
+        "usefulness": { "type": "number" },
+        "facilities": { "type": "number" },
+        "learningOutcomes": { "type": "number" },
+        "averageRating": { "type": "number" },
+        "suggestions": { "type": "string", "maxLength": 2000 },
+        "source": { "type": "string", "enum": ["Internal", "SurveyMonkey"] },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["feedbackRequestId", "empNo", "trainingProgrammeId", "overallSatisfaction", "trainerKnowledge", "contentQuality", "usefulness", "facilities", "learningOutcomes", "averageRating", "source", "submittedAt"]
+    },
+    "SmsNotification": {
+      "title": "SmsNotification",
+      "description": "SMS invitation and reminder queue entry (Admin-only).",
+      "type": "object",
+      "properties": {
+        "feedbackRequestId": { "type": "string", "maxLength": 128 },
+        "empNo": { "type": "string", "maxLength": 64 },
+        "employeeName": { "type": "string", "maxLength": 160 },
+        "mobileNumber": { "type": "string", "maxLength": 32 },
+        "trainingProgrammeId": { "type": "string", "maxLength": 128 },
+        "trainingName": { "type": "string", "maxLength": 240 },
+        "messageType": { "type": "string", "enum": ["Invitation", "Reminder_24h", "Reminder_48h", "Reminder_72h", "Manual"] },
+        "provider": { "type": "string", "enum": ["MSG91", "Twilio", "NotConfigured"] },
+        "status": { "type": "string", "enum": ["Pending", "Sent", "Delivered", "Failed", "InvalidNumber", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["feedbackRequestId", "empNo", "mobileNumber", "messageType", "provider", "status", "createdAt", "updatedAt"]
+    },
+    "SmsDeliveryLog": {
+      "title": "SmsDeliveryLog",
+      "description": "Provider delivery telemetry log for SMS dispatches.",
+      "type": "object",
+      "properties": {
+        "smsNotificationId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 40 },
+        "providerResponse": { "type": "string", "maxLength": 1000 },
+        "recordedBy": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["smsNotificationId", "status", "recordedBy", "timestamp"]
+    },
+    "SurveyMonkeySurvey": {
+      "title": "SurveyMonkeySurvey",
+      "description": "Metadata for a linked SurveyMonkey survey.",
+      "type": "object",
+      "properties": {
+        "surveyId": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "maxLength": 240 },
+        "questionCount": { "type": "number" },
+        "responseCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["surveyId", "title", "updatedAt"]
+    },
+    "SurveyMonkeySyncLog": {
+      "title": "SurveyMonkeySyncLog",
+      "description": "Synchronization audit record for SurveyMonkey REST API and webhooks.",
+      "type": "object",
+      "properties": {
+        "surveyId": { "type": "string", "maxLength": 80 },
+        "syncType": { "type": "string", "enum": ["Manual", "Webhook", "Auto"] },
+        "status": { "type": "string", "enum": ["Success", "Partial", "Failed", "Unconfigured"] },
+        "importedCount": { "type": "number" },
+        "skippedDuplicates": { "type": "number" },
+        "errorCount": { "type": "number" },
+        "triggeredBy": { "type": "string", "maxLength": 160 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["syncType", "status", "importedCount", "skippedDuplicates", "errorCount", "triggeredBy", "timestamp"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative activity audit trail.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "userRole": { "type": "string", "maxLength": 32 },
+        "action": { "type": "string", "maxLength": 100 },
+        "entityType": { "type": "string", "maxLength": 64 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 500 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userEmail", "action", "entityType", "description", "timestamp"]
+    },
+    "AppSetting": {
+      "title": "AppSetting",
+      "description": "Global system configuration (non-secret operational parameters).",
+      "type": "object",
+      "properties": {
+        "smsProvider": { "type": "string", "enum": ["msg91", "twilio"] },
+        "smsSenderId": { "type": "string", "maxLength": 32 },
+        "dltEntityId": { "type": "string", "maxLength": 64 },
+        "dltTemplateId": { "type": "string", "maxLength": 64 },
+        "autoSendOnComplete": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["smsProvider", "autoSendOnComplete", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "User" },
+      "description": "Application user roles and access status."
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "Employee" },
+      "description": "Normalized MOIL master employee records."
+    },
+    "/training_programmes/{programmeId}": {
+      "schema": { "$ref": "TrainingProgramme" },
+      "description": "Master training programmes."
+    },
+    "/training_records/{recordId}": {
+      "schema": { "$ref": "TrainingRecord" },
+      "description": "Imported and created employee training participation rows."
+    },
+    "/employee_qr_codes/{qrId}": {
+      "schema": { "$ref": "EmployeeQrCode" },
+      "description": "Permanent non-sensitive QR token hashes mapped to employees."
+    },
+    "/feedback_forms/{formId}": {
+      "schema": { "$ref": "FeedbackForm" },
+      "description": "Customizable internal feedback form templates."
+    },
+    "/feedback_requests/{requestId}": {
+      "schema": { "$ref": "FeedbackRequest" },
+      "description": "Unique employee-training feedback links without sensitive PII."
+    },
+    "/feedback_responses/{responseId}": {
+      "schema": { "$ref": "FeedbackResponse" },
+      "description": "Submitted feedback responses preventing duplicate entries."
+    },
+    "/sms_notifications/{notificationId}": {
+      "schema": { "$ref": "SmsNotification" },
+      "description": "Admin-only SMS notification queue."
+    },
+    "/sms_delivery_logs/{logId}": {
+      "schema": { "$ref": "SmsDeliveryLog" },
+      "description": "Admin-only SMS provider delivery logs."
+    },
+    "/surveymonkey_surveys/{surveyDocId}": {
+      "schema": { "$ref": "SurveyMonkeySurvey" },
+      "description": "Linked SurveyMonkey survey metadata."
+    },
+    "/surveymonkey_sync_logs/{logId}": {
+      "schema": { "$ref": "SurveyMonkeySyncLog" },
+      "description": "Admin-only SurveyMonkey sync history."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "AuditLog" },
+      "description": "Append-only security and operations audit trail."
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "AppSetting" },
+      "description": "Admin-managed non-secret system preferences."
+    }
+  }
+}

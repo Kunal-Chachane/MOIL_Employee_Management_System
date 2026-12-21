@@ -1,0 +1,6 @@
+{
+  "name": "MOIL Employee 360",
+  "description": "Smart Employee Management, Training Analytics, QR Identification, Feedback Automation & SurveyMonkey Integration Platform for MOIL (Manganese Ore India Limited).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
