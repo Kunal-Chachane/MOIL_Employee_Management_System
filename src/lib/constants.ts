@@ -243,6 +243,7 @@ export const NAV_ITEMS: Array<{
   { id: 'employees', label: 'Employee Management', group: 'Core' },
   { id: 'directory', label: 'Employee Directory', group: 'Core' },
   { id: 'trainings', label: 'Training Management', group: 'Training & QR' },
+  { id: 'training-calendar', label: 'Training Calendar', group: 'Training & QR' },
   { id: 'training-records', label: 'Training Records', group: 'Training & QR' },
   { id: 'qr-codes', label: 'Employee QR Codes', group: 'Training & QR' },
   { id: 'feedback', label: 'Feedback Management', group: 'Feedback & Integrations' },

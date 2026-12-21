@@ -39,6 +39,7 @@ import {
 import { logAuditEvent } from '../lib/audit';
 import { useToast } from './Toast';
 import { usePdfPreview } from './PdfPreviewModal';
+import { MOIL_LOGO_URL } from '../lib/constants';
 
 interface EmployeeProfileDrawerProps {
   employee: Employee | null;
@@ -274,17 +275,24 @@ export function EmployeeProfileDrawer({
       <div className="w-full max-w-2xl bg-white h-full border-l border-slate-200 flex flex-col shadow-2xl">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4 shrink-0">
-          <div className="min-w-0">
-            <p className="text-xs font-mono text-slate-500 tabular-nums">
-              Emp No. {employee.empNo} · {employee.mineName}
-            </p>
-            <h2 className="font-display text-xl font-semibold text-slate-900 truncate mt-0.5">
-              {employee.employeeName}
-            </h2>
-            <p className="text-xs text-slate-600 mt-0.5">
-              {employee.designation || 'MOIL Employee'}
-              {employee.deleted ? ' · Soft-Deleted' : ''}
-            </p>
+          <div className="flex items-start gap-3 min-w-0">
+            <img
+              src={MOIL_LOGO_URL}
+              alt="MOIL Limited official logo"
+              className="w-10 h-10 rounded-full bg-white ring-1 ring-slate-200 p-0.5 object-contain shrink-0 mt-0.5"
+            />
+            <div className="min-w-0">
+              <p className="text-xs font-mono text-slate-500 tabular-nums">
+                Emp No. {employee.empNo} · {employee.mineName}
+              </p>
+              <h2 className="font-display text-xl font-semibold text-slate-900 truncate mt-0.5">
+                {employee.employeeName}
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {employee.designation || 'MOIL Employee'}
+                {employee.deleted ? ' · Soft-Deleted' : ''}
+              </p>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0 justify-end">
             <button

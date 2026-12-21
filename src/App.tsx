@@ -20,6 +20,7 @@ import { EmployeeProfileDrawer } from './components/EmployeeProfileDrawer';
 import { DashboardModule } from './modules/DashboardModule';
 import { EmployeesModule } from './modules/EmployeesModule';
 import { TrainingsModule } from './modules/TrainingsModule';
+import { TrainingCalendarModule } from './modules/TrainingCalendarModule';
 import { TrainingRecordsModule } from './modules/TrainingRecordsModule';
 import { QrCodesModule } from './modules/QrCodesModule';
 import { FeedbackModule } from './modules/FeedbackModule';
@@ -137,6 +138,8 @@ function MainWorkspace() {
         );
       case 'trainings':
         return <TrainingsModule onJumpToFeedback={() => setActiveSection('feedback')} />;
+      case 'training-calendar':
+        return <TrainingCalendarModule />;
       case 'training-records':
         return <TrainingRecordsModule />;
       case 'qr-codes':

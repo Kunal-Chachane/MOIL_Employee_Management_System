@@ -17,6 +17,7 @@ import {
 import { logAuditEvent } from '../lib/audit';
 import { MineReportModal } from '../components/MineReportModal';
 import { usePdfPreview } from '../components/PdfPreviewModal';
+import { MOIL_LOGO_URL } from '../lib/constants';
 import { useToast } from '../components/Toast';
 
 export function ReportsModule() {
@@ -438,13 +439,20 @@ export function ReportsModule() {
 
       {/* Official PDF Certificates & Master Dossier Suite */}
       <div className="surface-card p-5 space-y-3.5 no-print">
-        <div>
-          <h3 className="font-display text-sm font-semibold text-slate-900">
-            Official PDF Print &amp; Certificate Suite
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Preview inside the portal, print directly, or download print-ready PDFs for every employee and preserved Excel record
-          </p>
+        <div className="flex items-center gap-3">
+          <img
+            src={MOIL_LOGO_URL}
+            alt="MOIL Limited official logo"
+            className="w-9 h-9 rounded-full bg-white ring-1 ring-slate-200 p-0.5 object-contain shrink-0"
+          />
+          <div>
+            <h3 className="font-display text-sm font-semibold text-slate-900">
+              Official PDF Print &amp; Certificate Suite
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Preview inside the portal, print directly, or download official MOIL-branded PDFs for every employee and preserved Excel record
+            </p>
+          </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
           <div className="p-4 border border-slate-200 rounded-lg bg-slate-50/50 flex flex-col justify-between gap-3">

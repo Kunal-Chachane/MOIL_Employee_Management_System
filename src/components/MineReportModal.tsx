@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
-import { MOIL_CHART_COLORS, matchMineCoordinate } from '../lib/constants';
+import { MOIL_CHART_COLORS, MOIL_LOGO_URL, matchMineCoordinate } from '../lib/constants';
 import {
   buildMailtoFeedbackUrl,
   classifyWorkforceCategory,
@@ -457,11 +457,18 @@ export function MineReportModal({ mineName, onClose, onApplyAsFilter }: MineRepo
       <div className="bg-white border border-slate-200 rounded-xl max-w-6xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 bg-[#0F2744] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-slate-300">
-              Complete Mine Report {coord ? `· ${coord.district}, ${coord.state}` : ''}
-            </p>
-            <h2 className="font-display text-xl font-semibold mt-0.5">{mineName}</h2>
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src={MOIL_LOGO_URL}
+              alt="MOIL Limited official logo"
+              className="w-10 h-10 rounded-full bg-white p-0.5 object-contain shrink-0"
+            />
+            <div className="min-w-0">
+              <p className="text-[11px] uppercase tracking-wider text-slate-300">
+                Complete Mine Report {coord ? `· ${coord.district}, ${coord.state}` : ''}
+              </p>
+              <h2 className="font-display text-xl font-semibold mt-0.5 truncate">{mineName}</h2>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 no-print">
             {onApplyAsFilter && (

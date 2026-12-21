@@ -321,6 +321,7 @@ export type NavSectionId =
   | 'employees'
   | 'directory'
   | 'trainings'
+  | 'training-calendar'
   | 'training-records'
   | 'qr-codes'
   | 'feedback'

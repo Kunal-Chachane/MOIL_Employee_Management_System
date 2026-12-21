@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, Printer, X, FileText, AlertCircle } from 'lucide-react';
 import type { PdfDocumentPayload } from '../lib/pdfReports';
+import { MOIL_LOGO_URL } from '../lib/constants';
 
 interface PdfPreviewModalProps {
   document: PdfDocumentPayload | null;
@@ -75,11 +76,16 @@ export function PdfPreviewModal({ document: pdfDoc, onClose }: PdfPreviewModalPr
       <div className="bg-white border border-slate-200 rounded-xl w-full max-w-6xl h-[92vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Modal Header */}
         <div className="px-5 py-3.5 bg-[#0F2744] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-          <div className="flex items-start gap-2.5 min-w-0">
-            <FileText className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src={MOIL_LOGO_URL}
+              alt="MOIL Limited official logo"
+              className="w-9 h-9 rounded-full bg-white p-0.5 object-contain shrink-0"
+            />
             <div className="min-w-0">
-              <h3 className="font-display text-sm sm:text-base font-semibold truncate">
-                {pdfDoc.title}
+              <h3 className="font-display text-sm sm:text-base font-semibold truncate flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-red-400 shrink-0" />
+                <span className="truncate">{pdfDoc.title}</span>
               </h3>
               <p className="text-[11px] text-slate-300 tabular-nums truncate">
                 {pdfDoc.subtitle ? `${pdfDoc.subtitle} · ` : ''}

@@ -26,7 +26,7 @@ import {
   sanitizeDocId,
   sha256HexClient,
 } from '../lib/utils';
-import { EXCEL_SOURCE_SHEET_NAME } from '../lib/constants';
+import { EXCEL_SOURCE_SHEET_NAME, MOIL_LOGO_URL } from '../lib/constants';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { logAuditEvent } from '../lib/audit';
@@ -566,14 +566,21 @@ export function ExcelImportModal({ open, onClose }: ExcelImportModalProps) {
       <div className="bg-white border border-slate-200 rounded-lg max-w-5xl w-full max-h-[90vh] flex flex-col shadow-xl">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4 shrink-0">
-          <div>
-            <h2 className="font-display text-lg font-semibold text-slate-900">
-              Fast Excel / CSV Workbook Import
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Drag &amp; drop or browse · Source worksheet:{' '}
-              <span className="font-medium text-slate-700">{EXCEL_SOURCE_SHEET_NAME}</span> · Preserves leading zeros and duplicate employee IDs
-            </p>
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src={MOIL_LOGO_URL}
+              alt="MOIL Limited official logo"
+              className="w-9 h-9 rounded-full bg-white ring-1 ring-slate-200 p-0.5 object-contain shrink-0"
+            />
+            <div className="min-w-0">
+              <h2 className="font-display text-lg font-semibold text-slate-900 truncate">
+                Fast Excel / CSV Workbook Import
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Drag &amp; drop or browse · Source worksheet:{' '}
+                <span className="font-medium text-slate-700">{EXCEL_SOURCE_SHEET_NAME}</span> · Preserves leading zeros and duplicate employee IDs
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button

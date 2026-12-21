@@ -45,6 +45,7 @@ import { useToast } from '../components/Toast';
 import { usePdfPreview } from '../components/PdfPreviewModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmployeeProfileDrawer } from '../components/EmployeeProfileDrawer';
+import { MOIL_COMPANY_PROFILE, MOIL_LOGO_URL } from '../lib/constants';
 
 interface EmployeesModuleProps {
   mode: 'manage' | 'directory';
@@ -143,6 +144,7 @@ export function EmployeesModule({
   const [expandedEmpIds, setExpandedEmpIds] = useState<Set<string>>(() => new Set());
 
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+  const [focusedEmployeeId, setFocusedEmployeeId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [formState, setFormState] = useState(EMPTY_FORM);
@@ -152,6 +154,7 @@ export function EmployeesModule({
 
   React.useEffect(() => {
     setSearch(globalSearch);
+    setFocusedEmployeeId(null);
   }, [globalSearch]);
 
   const isSearching = search.trim().length > 0;
@@ -217,7 +220,7 @@ export function EmployeesModule({
 
   const filteredEmployees = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return employees.filter((emp) => {
+    const base = employees.filter((emp) => {
       if (showDeleted ? !emp.deleted : emp.deleted) return false;
       if (mineFilter && emp.mineName !== mineFilter) return false;
       const d = emp.nameOfDepartment || emp.department || '';
@@ -252,7 +255,25 @@ export function EmployeesModule({
       }
       return true;
     });
+
+    // If user typed an exact Employee ID, show ONLY that one employee!
+    if (q) {
+      const exactIdMatches = base.filter((e) => e.empNo.trim().toLowerCase() === q);
+      if (exactIdMatches.length === 1) return exactIdMatches;
+    }
+    return base;
   }, [employees, search, mineFilter, deptFilter, gradeFilter, genderFilter, execFilter, statusFilter, showDeleted]);
+
+  const focusedSingleEmployee = useMemo(() => {
+    if (focusedEmployeeId) {
+      const match = filteredEmployees.find((e) => e.id === focusedEmployeeId);
+      if (match) return match;
+    }
+    if (isSearching && filteredEmployees.length === 1) {
+      return filteredEmployees[0];
+    }
+    return null;
+  }, [focusedEmployeeId, filteredEmployees, isSearching]);
 
   const sortedEmployees = useMemo(() => {
     const copy = [...filteredEmployees];
@@ -541,6 +562,7 @@ export function EmployeesModule({
 
   const clearFilters = () => {
     setSearch('');
+    setFocusedEmployeeId(null);
     setMineFilter('');
     setDeptFilter('');
     setGradeFilter('');
@@ -656,14 +678,20 @@ export function EmployeesModule({
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setFocusedEmployeeId(null);
+              }}
               placeholder="Search Emp No., name, designation..."
               className="w-full pl-9 pr-8 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F2744]/15"
             />
             {search && (
               <button
                 type="button"
-                onClick={() => setSearch('')}
+                onClick={() => {
+                  setSearch('');
+                  setFocusedEmployeeId(null);
+                }}
                 className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
                 aria-label="Clear search"
               >
@@ -859,13 +887,49 @@ export function EmployeesModule({
           </div>
         ) : (
           <>
-            {viewMode === 'vertical' ? (
+            {focusedSingleEmployee && (
+              <div className="px-5 py-3.5 bg-[#0F2744] text-white flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={MOIL_LOGO_URL}
+                    alt="MOIL Limited official logo"
+                    className="w-9 h-9 rounded-full bg-white p-0.5 object-contain shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-300">
+                      {MOIL_COMPANY_PROFILE.shortName} · Individual Employee Information
+                    </p>
+                    <p className="text-sm font-semibold truncate">
+                      {focusedSingleEmployee.employeeName} · Emp No. {focusedSingleEmployee.empNo}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (focusedEmployeeId && filteredEmployees.length > 1) {
+                      setFocusedEmployeeId(null);
+                    } else {
+                      clearFilters();
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white/15 hover:bg-white/25 text-white border border-white/25 rounded-md cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  {focusedEmployeeId && filteredEmployees.length > 1
+                    ? 'Show All Matches'
+                    : 'Clear Search'}
+                </button>
+              </div>
+            )}
+
+            {focusedSingleEmployee || viewMode === 'vertical' || isSearching ? (
               <div className="divide-y divide-slate-200">
-                {pagedEmployees.map((emp) => {
+                {(focusedSingleEmployee ? [focusedSingleEmployee] : pagedEmployees).map((emp) => {
                   const empTrainings = trainingsByEmp.get(emp.empNo) || [];
                   const totalTrg = empTrainings.length || emp.totalTrainings || 0;
                   const categoryLabel = classifyWorkforceCategory(emp);
-                  const showTrainings = isSearching || expandedEmpIds.has(emp.id);
+                  const showTrainings = Boolean(focusedSingleEmployee) || isSearching || expandedEmpIds.has(emp.id);
                   const verticalFields: Array<[string, string]> = [
                     ['Employee ID', emp.empNo],
                     ['Employee Name', emp.employeeName],
@@ -897,6 +961,15 @@ export function EmployeesModule({
                           </p>
                         </button>
                         <div className="flex flex-wrap items-center gap-1.5">
+                          {isSearching && !focusedSingleEmployee && filteredEmployees.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setFocusedEmployeeId(emp.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-white bg-[#0F2744] hover:bg-[#1A3A63] rounded cursor-pointer whitespace-nowrap"
+                            >
+                              Show Only This Employee
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => toggleExpandEmp(emp.id)}
@@ -1254,31 +1327,33 @@ export function EmployeesModule({
             )}
 
             {/* Pagination */}
-            <div className="px-4 py-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
-              <span className="tabular-nums">
-                Page {safePageIndex + 1} of {pageCount}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
-                  disabled={safePageIndex === 0}
-                  className="p-1.5 border border-slate-200 rounded hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-                  aria-label="Previous page"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPageIndex((p) => Math.min(pageCount - 1, p + 1))}
-                  disabled={safePageIndex + 1 >= pageCount}
-                  className="p-1.5 border border-slate-200 rounded hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-                  aria-label="Next page"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+            {!focusedSingleEmployee && (
+              <div className="px-4 py-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+                <span className="tabular-nums">
+                  Page {safePageIndex + 1} of {pageCount}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
+                    disabled={safePageIndex === 0}
+                    className="p-1.5 border border-slate-200 rounded hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                    aria-label="Previous page"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPageIndex((p) => Math.min(pageCount - 1, p + 1))}
+                    disabled={safePageIndex + 1 >= pageCount}
+                    className="p-1.5 border border-slate-200 rounded hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                    aria-label="Next page"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </>
         )}
       </div>

@@ -17,7 +17,7 @@ import {
 import { Upload, X, FileBarChart2, Filter } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
-import { matchMineCoordinate, MOIL_CHART_COLORS, VERIFIED_MOIL_MINES } from '../lib/constants';
+import { matchMineCoordinate, MOIL_CHART_COLORS, MOIL_LOGO_URL, VERIFIED_MOIL_MINES } from '../lib/constants';
 import {
   classifyWorkforceCategory,
   getFeedbackDeadlineState,
@@ -662,13 +662,20 @@ export function DashboardModule({ onOpenExcelImport }: DashboardModuleProps) {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-xl font-semibold text-slate-900">
-            MOIL Management Dashboard
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            All figures, charts, map markers, and heat maps update live with every filter below
-          </p>
+        <div className="flex items-center gap-3 min-w-0">
+          <img
+            src={MOIL_LOGO_URL}
+            alt="MOIL Limited official logo"
+            className="w-10 h-10 rounded-full bg-white ring-1 ring-slate-200 p-0.5 object-contain shrink-0"
+          />
+          <div className="min-w-0">
+            <h2 className="font-display text-xl font-semibold text-slate-900 truncate">
+              MOIL Management Dashboard
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Miniratna Government Enterprise · HQ Nagpur · 11 Mines · All visuals update live with filters
+            </p>
+          </div>
         </div>
         {hasActiveFilters && (
           <button
