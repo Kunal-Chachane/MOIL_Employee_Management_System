@@ -155,6 +155,10 @@ export function LoginView() {
               </p>
             </div>
           </div>
+
+          <p className="mt-6 text-center text-xs text-slate-500">
+            Developed by <span className="font-semibold text-[#0F2744]">Kunal Chachane</span>
+          </p>
         </div>
       </div>
     </div>

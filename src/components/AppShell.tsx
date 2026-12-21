@@ -256,6 +256,22 @@ export function AppShell({
         <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
           {children}
         </main>
+
+        <footer className="mt-auto border-t border-slate-200 bg-white/80 px-4 sm:px-6 py-3.5 no-print">
+          <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <div className="flex items-center gap-2">
+              <img
+                src={MOIL_LOGO_URL}
+                alt="MOIL Limited official logo"
+                className="w-5 h-5 rounded-full bg-white ring-1 ring-slate-200 object-contain shrink-0"
+              />
+              <span>MOIL Employee 360 · Miniratna PSU, Nagpur</span>
+            </div>
+            <p className="text-slate-600">
+              Developed by <span className="font-semibold text-[#0F2744]">Kunal Chachane</span>
+            </p>
+          </div>
+        </footer>
       </div>
     </div>
   );
