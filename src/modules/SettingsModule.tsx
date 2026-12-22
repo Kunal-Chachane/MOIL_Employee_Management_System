@@ -101,13 +101,9 @@ export function SettingsModule() {
       'Personnel Subarea Text': r.personnelSubareaText || '',
       'Name of Department': r.nameOfDepartment || '',
       'Date of Retirement': r.dateOfRetirement || '',
-      ...(isAdmin
-        ? {
-            Caste: r.caste || '',
-            'Mobile Number': r.mobileNumber || '',
-            'Email ID': r.emailId || '',
-          }
-        : {}),
+      Caste: r.caste || '',
+      'Mobile Number': r.mobileNumber || '',
+      'Email ID': r.emailId || '',
     }));
     if (rows.length > 0) {
       exportRowsToExcel(rows, 'Completed Training Details', 'MOIL_Employee_360_Full_Database.xlsx');

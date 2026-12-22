@@ -28,8 +28,6 @@ import {
   formatDisplayDate,
   formatTrainingDuration,
   getFeedbackDeadlineState,
-  maskEmail,
-  maskMobileNumber,
 } from '../lib/utils';
 import {
   buildBulkCertificatesPdf,
@@ -263,10 +261,10 @@ export function EmployeeProfileDrawer({
     ['Employee Group', employee.employeeGroup || '—'],
     ['Employee Subgroup', employee.employeeSubgroupText || employee.employeeSubgroup || '—'],
     ['Employment Status', employee.employmentStatus || 'Active'],
-    ['Mobile Number', isAdmin ? employee.mobileNumber || '—' : maskMobileNumber(employee.mobileNumber)],
-    ['Email ID', isAdmin ? employee.emailId || '—' : maskEmail(employee.emailId)],
+    ['Mobile Number', employee.mobileNumber || '—'],
+    ['Email ID', employee.emailId || '—'],
     ['Date of Retirement', formatDisplayDate(employee.dateOfRetirement)],
-    ...(isAdmin ? ([['Caste', employee.caste || '—']] as Array<[string, string]>) : []),
+    ['Caste', employee.caste || '—'],
     ['Total Trainings Attended', String(empTrainings.length || employee.totalTrainings || 0)],
   ];
 
@@ -405,11 +403,6 @@ export function EmployeeProfileDrawer({
           {/* Profile Details — Strictly Vertical Single-Column List */}
           <div>
             <h3 className="text-sm font-semibold text-slate-900 mb-3">Employee Details</h3>
-            {!isAdmin && (
-              <p className="text-xs text-slate-500 mb-3">
-                Viewer access masks mobile numbers, email addresses, and hides caste information.
-              </p>
-            )}
             <dl className="flex flex-col border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden bg-white">
               {details.map(([label, val]) => (
                 <div key={label} className="px-4 py-3 flex flex-col gap-0.5">

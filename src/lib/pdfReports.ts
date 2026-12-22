@@ -14,8 +14,6 @@ import {
   formatTrainingDuration,
   getFeedbackDeadlineState,
   isRetiredEmployee,
-  maskEmail,
-  maskMobileNumber,
   sumTrainingDurationDays,
 } from './utils';
 import { buildEmployeeQrUrl, renderQrDataUrl } from './qr';
@@ -591,13 +589,13 @@ function renderEmployeeDossierSection(
       'Date of Retirement',
       formatDisplayDate(employee.dateOfRetirement),
       'Mobile Number',
-      isAdmin ? employee.mobileNumber || '-' : maskMobileNumber(employee.mobileNumber),
+      employee.mobileNumber || '-',
     ],
     [
       'Email ID',
-      isAdmin ? employee.emailId || '-' : maskEmail(employee.emailId),
-      isAdmin ? 'Caste' : 'Privacy Notice',
-      isAdmin ? employee.caste || '-' : 'Sensitive fields masked (Viewer)',
+      employee.emailId || '-',
+      'Caste',
+      employee.caste || '-',
     ],
   ];
 
@@ -1054,7 +1052,7 @@ export function buildCompleteExcelDataPdf(options: {
     'Subarea Text',
     'Dept Name',
     'Retirement',
-    ...(isAdmin ? ['Caste'] : []),
+    'Caste',
     'Mobile',
     'Email ID',
   ];
@@ -1085,9 +1083,9 @@ export function buildCompleteExcelDataPdf(options: {
     pdfSafe(r.personnelSubareaText || ''),
     pdfSafe(r.nameOfDepartment || ''),
     pdfSafe(formatDisplayDate(r.dateOfRetirement)),
-    ...(isAdmin ? [pdfSafe(r.caste || '')] : []),
-    pdfSafe(isAdmin ? r.mobileNumber || '' : maskMobileNumber(r.mobileNumber)),
-    pdfSafe(isAdmin ? r.emailId || '' : maskEmail(r.emailId)),
+    pdfSafe(r.caste || ''),
+    pdfSafe(r.mobileNumber || ''),
+    pdfSafe(r.emailId || ''),
   ]);
 
   autoTable(doc, {
@@ -1240,8 +1238,8 @@ export function buildProgrammeSummaryPdf(options: {
         pdfSafe(p.nameOfDepartment || p.department || '-'),
         pdfSafe(p.attendanceStatus || 'Completed'),
         pdfSafe(dl ? dl.label : p.feedbackStatus || 'Not Requested'),
-        pdfSafe(isAdmin ? p.mobileNumber || '-' : maskMobileNumber(p.mobileNumber)),
-        pdfSafe(isAdmin ? p.emailId || '-' : maskEmail(p.emailId)),
+        pdfSafe(p.mobileNumber || '-'),
+        pdfSafe(p.emailId || '-'),
       ];
     }),
     styles: { fontSize: 6.8, cellPadding: 3.5, lineColor: SLATE_200, lineWidth: 0.4, overflow: 'linebreak' },

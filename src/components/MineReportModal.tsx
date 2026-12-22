@@ -36,8 +36,6 @@ import {
   getFeedbackDeadlineState,
   getTrainingDurationDays,
   isRetiredEmployee,
-  maskEmail,
-  maskMobileNumber,
   parseFlexibleDate,
 } from '../lib/utils';
 import { exportDataset, exportMultiSheetWorkbook } from '../lib/exports';
@@ -800,8 +798,9 @@ export function MineReportModal({ mineName, onClose, onApplyAsFilter }: MineRepo
                         ['Department', emp.nameOfDepartment || emp.department || '—'],
                         ['Gender', emp.gender || '—'],
                         ['Status', emp.employmentStatus || 'Active'],
-                        ['Mobile', isAdmin ? emp.mobileNumber || '—' : maskMobileNumber(emp.mobileNumber)],
-                        ['Email', isAdmin ? emp.emailId || '—' : maskEmail(emp.emailId)],
+                        ['Mobile', emp.mobileNumber || '—'],
+                        ['Email', emp.emailId || '—'],
+                        ['Caste', emp.caste || '—'],
                         ['Date of Retirement', formatDisplayDate(emp.dateOfRetirement)],
                         ['Trainings Attended', String(trainingCountByEmp.get(emp.empNo) || 0)],
                       ].map(([k, v]) => (

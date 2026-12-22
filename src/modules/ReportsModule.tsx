@@ -78,11 +78,9 @@ export function ReportsModule() {
             Status: e.employmentStatus || 'Active',
             'Date of Retirement': e.dateOfRetirement || '',
           };
-          if (isAdmin) {
-            row['Mobile Number'] = e.mobileNumber || '';
-            row['Email ID'] = e.emailId || '';
-            row['Caste'] = e.caste || '';
-          }
+          row['Mobile Number'] = e.mobileNumber || '';
+          row['Email ID'] = e.emailId || '';
+          row['Caste'] = e.caste || '';
           return row;
         }),
     },

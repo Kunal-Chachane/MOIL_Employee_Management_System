@@ -31,8 +31,6 @@ import {
   formatTrainingDuration,
   getFeedbackDeadlineState,
   isRetiredEmployee,
-  maskEmail,
-  maskMobileNumber,
 } from '../lib/utils';
 import { exportDataset } from '../lib/exports';
 import {
@@ -456,11 +454,9 @@ export function EmployeesModule({
         'Date of Retirement': emp.dateOfRetirement || '',
         'Total Trainings': trainingCounts.get(emp.empNo) ?? emp.totalTrainings ?? 0,
       };
-      if (isAdmin) {
-        base['Caste'] = emp.caste || '';
-        base['Mobile Number'] = emp.mobileNumber || '';
-        base['Email ID'] = emp.emailId || '';
-      }
+      base['Caste'] = emp.caste || '';
+      base['Mobile Number'] = emp.mobileNumber || '';
+      base['Email ID'] = emp.emailId || '';
       return base;
     });
     exportDataset(
@@ -940,8 +936,9 @@ export function EmployeesModule({
                     ['Department', emp.nameOfDepartment || emp.department || '—'],
                     ['Gender', emp.gender || '—'],
                     ['Employment Status', emp.employmentStatus || 'Active'],
-                    ['Mobile Number', isAdmin ? emp.mobileNumber || '—' : maskMobileNumber(emp.mobileNumber)],
-                    ['Email ID', isAdmin ? emp.emailId || '—' : maskEmail(emp.emailId)],
+                    ['Mobile Number', emp.mobileNumber || '—'],
+                    ['Email ID', emp.emailId || '—'],
+                    ['Caste', emp.caste || '—'],
                     ['Date of Retirement', formatDisplayDate(emp.dateOfRetirement)],
                     ['Total Trainings Attended', String(totalTrg)],
                   ];
@@ -1241,14 +1238,12 @@ export function EmployeesModule({
                           case 'mobileNumber':
                             content = (
                               <span className="font-mono tabular-nums text-xs">
-                                {isAdmin
-                                  ? emp.mobileNumber || '—'
-                                  : maskMobileNumber(emp.mobileNumber)}
+                                {emp.mobileNumber || '—'}
                               </span>
                             );
                             break;
                           case 'emailId':
-                            content = isAdmin ? emp.emailId || '—' : maskEmail(emp.emailId);
+                            content = emp.emailId || '—';
                             break;
                           case 'dateOfRetirement':
                             content = formatDisplayDate(emp.dateOfRetirement);

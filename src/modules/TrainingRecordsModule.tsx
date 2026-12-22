@@ -7,8 +7,6 @@ import {
   formatDisplayDate,
   formatTrainingDuration,
   getTrainingDurationDays,
-  maskEmail,
-  maskMobileNumber,
   sumTrainingDurationDays,
 } from '../lib/utils';
 import {
@@ -109,11 +107,9 @@ export function TrainingRecordsModule() {
         'Name of Department': r.nameOfDepartment || '',
         'Date of Retirement': r.dateOfRetirement || '',
       };
-      if (isAdmin) {
-        obj['Caste'] = r.caste || '';
-        obj['Mobile Number'] = r.mobileNumber || '';
-        obj['Email ID'] = r.emailId || '';
-      }
+      obj['Caste'] = r.caste || '';
+      obj['Mobile Number'] = r.mobileNumber || '';
+      obj['Email ID'] = r.emailId || '';
       return obj;
     });
     exportDataset(
@@ -465,10 +461,10 @@ export function TrainingRecordsModule() {
                         {r.outsideInside || '—'}
                       </td>
                       <td className="py-2.5 px-3 font-mono tabular-nums text-slate-600">
-                        {isAdmin ? r.mobileNumber || '—' : maskMobileNumber(r.mobileNumber)}
+                        {r.mobileNumber || '—'}
                       </td>
                       <td className="py-2.5 px-3 text-slate-600">
-                        {isAdmin ? r.emailId || '—' : maskEmail(r.emailId)}
+                        {r.emailId || '—'}
                       </td>
                       <td className="py-2.5 px-3 text-right whitespace-nowrap">
                         <button
