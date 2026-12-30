@@ -22,10 +22,12 @@ import {
   classifyWorkforceCategory,
   getFeedbackDeadlineState,
   isRetiredEmployee,
+  normalizeGenderCategory,
   parseFlexibleDate,
 } from '../lib/utils';
 import { MineMapDatum, MinesMap } from '../components/MinesMap';
 import { MineReportModal } from '../components/MineReportModal';
+import { MineComplianceAnalytics } from '../components/MineComplianceAnalytics';
 
 interface DashboardModuleProps {
   onOpenExcelImport: () => void;
@@ -87,10 +89,7 @@ export function DashboardModule({ onOpenExcelImport }: DashboardModuleProps) {
 
   const matchesGender = (raw?: string) => {
     if (!genderFilter) return true;
-    const g = (raw || '').trim().toUpperCase();
-    if (genderFilter === 'M') return g === 'M' || g === 'MALE';
-    if (genderFilter === 'F') return g === 'F' || g === 'FEMALE';
-    return true;
+    return normalizeGenderCategory(raw) === genderFilter;
   };
 
   const inDateRange = (rawDate?: string) => {
@@ -421,15 +420,7 @@ export function DashboardModule({ onOpenExcelImport }: DashboardModuleProps) {
     [kpis],
   );
   const genderPie = useMemo(
-    () =>
-      countBy(
-        filteredEmps.map((e) => {
-          const g = (e.gender || '').toUpperCase();
-          if (g === 'M' || g === 'MALE') return 'Male';
-          if (g === 'F' || g === 'FEMALE') return 'Female';
-          return 'Unspecified';
-        }),
-      ),
+    () => countBy(filteredEmps.map((e) => normalizeGenderCategory(e.gender))),
     [filteredEmps],
   );
   const trainingByMine = useMemo(
@@ -746,8 +737,9 @@ export function DashboardModule({ onOpenExcelImport }: DashboardModuleProps) {
             className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white"
           >
             <option value="">All Genders</option>
-            <option value="M">Male (M)</option>
-            <option value="F">Female (F)</option>
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Transgender">Transgender</option>
           </select>
 
           <select
@@ -1041,6 +1033,14 @@ export function DashboardModule({ onOpenExcelImport }: DashboardModuleProps) {
           </div>
         </div>
       )}
+
+      {/* 11-Mine Safety Compliance & Workshop Completion Analytics (Recharts) */}
+      <MineComplianceAnalytics
+        employees={filteredEmps}
+        trainingRecords={filteredRecords}
+        programmes={programmes}
+        onSelectMine={(mineName) => setReportMineName(mineName)}
+      />
 
       {/* Primary Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

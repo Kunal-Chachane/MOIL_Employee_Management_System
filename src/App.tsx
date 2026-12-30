@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, ShieldAlert } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { DataProvider, useData } from './context/DataContext';
@@ -32,10 +32,11 @@ import { UsersModule } from './modules/UsersModule';
 import { AuditLogsModule } from './modules/AuditLogsModule';
 import { SettingsModule } from './modules/SettingsModule';
 import { Employee, NavSectionId } from './types';
+import { run24And48HourWarningSweep } from './lib/feedbackAlerts';
 
 function MainWorkspace() {
-  const { authReady, firebaseUser, profile, logout } = useAuth();
-  const { qrCodes, employees } = useData();
+  const { authReady, firebaseUser, profile, isAdmin, role, logout } = useAuth();
+  const { qrCodes, employees, feedbackRequests, integrationStatus } = useData();
   const { notify } = useToast();
 
   const [activeSection, setActiveSection] = useState<NavSectionId>('dashboard');
@@ -43,6 +44,50 @@ function MainWorkspace() {
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [scannedEmployee, setScannedEmployee] = useState<Employee | null>(null);
   const [handledScan, setHandledScan] = useState(false);
+  const sweepInFlightRef = useRef(false);
+
+  // Automatic 24-hour & 48-hour feedback warning watcher (Admin only, real gateways only)
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !isAdmin) return;
+    if (!integrationStatus?.sms.configured && !integrationStatus?.email.configured) return;
+
+    const runCheck = async () => {
+      if (sweepInFlightRef.current || feedbackRequests.length === 0) return;
+      sweepInFlightRef.current = true;
+      try {
+        const res = await run24And48HourWarningSweep({
+          feedbackRequests,
+          employees,
+          integrationStatus,
+          firebaseUid: firebaseUser.uid,
+          userRole: role || 'admin',
+        });
+        if (res.warnings24Sent > 0 || res.warnings48Sent > 0) {
+          notify(
+            'info',
+            'Auto feedback warnings sent',
+            `24h: ${res.warnings24Sent} · 48h: ${res.warnings48Sent} (${res.smsSent} SMS, ${res.emailSent} Email)`,
+          );
+        }
+      } catch {
+        // Silent retry on next interval
+      } finally {
+        sweepInFlightRef.current = false;
+      }
+    };
+
+    const initialTimer = window.setTimeout(() => {
+      void runCheck();
+    }, 10000);
+    const interval = window.setInterval(() => {
+      void runCheck();
+    }, 15 * 60 * 1000);
+
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(interval);
+    };
+  }, [authReady, firebaseUser, isAdmin, role, integrationStatus, feedbackRequests, employees, notify]);
 
   // Handle permanent Employee QR scan URL (?scan=<token>) after sign-in
   useEffect(() => {

@@ -10,6 +10,9 @@ import {
   MessageSquareText,
   Award,
   Printer,
+  Send,
+  AlertTriangle,
+  Loader2,
 } from 'lucide-react';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -26,6 +29,7 @@ import {
 import {
   classifyWorkforceCategory,
   formatDisplayDate,
+  formatGenderFull,
   formatTrainingDuration,
   getFeedbackDeadlineState,
 } from '../lib/utils';
@@ -38,6 +42,7 @@ import { logAuditEvent } from '../lib/audit';
 import { useToast } from './Toast';
 import { usePdfPreview } from './PdfPreviewModal';
 import { MOIL_LOGO_URL } from '../lib/constants';
+import { createEmployeeFeedbackAndNotify, dispatchFeedbackInvitation } from '../lib/feedbackAlerts';
 
 interface EmployeeProfileDrawerProps {
   employee: Employee | null;
@@ -51,13 +56,22 @@ export function EmployeeProfileDrawer({
   onEdit,
 }: EmployeeProfileDrawerProps) {
   const { firebaseUser, isAdmin, role } = useAuth();
-  const { trainingRecords, feedbackRequests, feedbackResponses, qrCodes } = useData();
+  const {
+    trainingRecords,
+    feedbackRequests,
+    feedbackResponses,
+    feedbackForms,
+    qrCodes,
+    integrationStatus,
+  } = useData();
   const { notify } = useToast();
   const { openPdfPreview } = usePdfPreview();
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [rawLinkUrl, setRawLinkUrl] = useState<string>('');
   const [qrBusy, setQrBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState<string | null>(null);
+  const [sendingFeedback, setSendingFeedback] = useState(false);
+  const [sendingWarningId, setSendingWarningId] = useState<string | null>(null);
 
   const empQr: EmployeeQrCode | undefined = employee
     ? qrCodes.find((q) => q.employeeDocId === employee.id && q.active) ||
@@ -250,21 +264,105 @@ export function EmployeeProfileDrawer({
     }
   };
 
-  const details: Array<[string, string]> = [
+  const handleSendFeedbackInvite = async () => {
+    if (!employee || !firebaseUser || !isAdmin) return;
+    setSendingFeedback(true);
+    try {
+      const latestTraining = empTrainings[0]?.trainingName || 'MOIL Safety & Induction Training';
+      const defaultForm = feedbackForms.find((f) => f.isDefault);
+      const { dispatch } = await createEmployeeFeedbackAndNotify({
+        employee,
+        trainingName: latestTraining,
+        integrationStatus,
+        firebaseUid: firebaseUser.uid,
+        userRole: role || 'admin',
+        defaultFormId: defaultForm?.id || '',
+      });
+      const summary = `SMS: ${dispatch.smsOk ? 'Sent' : dispatch.smsError || 'Not sent'} · Email: ${dispatch.emailOk ? 'Sent' : dispatch.emailError || 'Not sent'}`;
+      notify(
+        dispatch.smsOk || dispatch.emailOk ? 'success' : 'info',
+        dispatch.smsOk || dispatch.emailOk
+          ? 'Feedback form sent via SMS/Email'
+          : 'Feedback link created (gateway pending)',
+        summary,
+      );
+    } catch (err) {
+      notify('error', 'Failed to send feedback request', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSendingFeedback(false);
+    }
+  };
+
+  const handleSendWarning = async (
+    reqId: string,
+    trainingName: string,
+    stage: 'Reminder_24h' | 'Reminder_48h',
+    deadlineIso: string,
+    currentCount: number,
+  ) => {
+    if (!employee || !firebaseUser || !isAdmin) return;
+    setSendingWarningId(`${reqId}:${stage}`);
+    try {
+      const res = await dispatchFeedbackInvitation({
+        feedbackRequestId: reqId,
+        empNo: employee.empNo,
+        employeeName: employee.employeeName,
+        mineName: employee.mineName,
+        trainingName,
+        mobileNumber: employee.mobileNumber,
+        emailId: employee.emailId,
+        deadlineIso,
+        messageType: stage,
+        integrationStatus,
+        firebaseUid: firebaseUser.uid,
+        userRole: role || 'admin',
+      });
+      if (res.smsOk || res.emailOk) {
+        const nextCount = Math.max(currentCount, stage === 'Reminder_48h' ? 2 : 1);
+        await updateDoc(doc(db, 'feedback_requests', reqId), {
+          reminderCount: nextCount,
+          lastReminderAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+        notify(
+          'success',
+          stage === 'Reminder_48h' ? '48h Final Warning sent' : '24h Warning sent',
+          `SMS: ${res.smsOk ? 'Sent' : res.smsError || 'Not sent'} · Email: ${res.emailOk ? 'Sent' : res.emailError || 'Not sent'}`,
+        );
+      } else {
+        notify(
+          'error',
+          'Warning not sent',
+          `SMS: ${res.smsError || 'Skipped'} · Email: ${res.emailError || 'Skipped'}`,
+        );
+      }
+    } catch (err) {
+      notify('error', 'Warning dispatch failed', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSendingWarningId(null);
+    }
+  };
+
+  const personalDetails: Array<[string, string]> = [
     ['Employee ID', employee.empNo],
+    ['Employee Name', employee.employeeName],
+    ['Gender', formatGenderFull(employee.gender)],
+    ['Caste', employee.caste || '—'],
+    ['Mobile Number', employee.mobileNumber || '—'],
+    ['Email ID', employee.emailId || '—'],
+    ['Date of Retirement', formatDisplayDate(employee.dateOfRetirement)],
+  ];
+
+  const workDetails: Array<[string, string]> = [
+    ['Workforce Category', classifyWorkforceCategory(employee)],
     ['Grade', employee.grade || '—'],
     ['Designation', employee.designation || '—'],
     ['Mine Name', employee.mineName || '—'],
     ['Department', employee.nameOfDepartment || employee.department || '—'],
-    ['Gender', employee.gender || '—'],
-    ['Category', classifyWorkforceCategory(employee)],
+    ['Batch', employee.batch || '—'],
     ['Employee Group', employee.employeeGroup || '—'],
     ['Employee Subgroup', employee.employeeSubgroupText || employee.employeeSubgroup || '—'],
     ['Employment Status', employee.employmentStatus || 'Active'],
-    ['Mobile Number', employee.mobileNumber || '—'],
-    ['Email ID', employee.emailId || '—'],
-    ['Date of Retirement', formatDisplayDate(employee.dateOfRetirement)],
-    ['Caste', employee.caste || '—'],
     ['Total Trainings Attended', String(empTrainings.length || employee.totalTrainings || 0)],
   ];
 
@@ -400,19 +498,48 @@ export function EmployeeProfileDrawer({
             </div>
           </div>
 
-          {/* Profile Details — Strictly Vertical Single-Column List */}
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900 mb-3">Employee Details</h3>
-            <dl className="flex flex-col border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden bg-white">
-              {details.map(([label, val]) => (
-                <div key={label} className="px-4 py-3 flex flex-col gap-0.5">
-                  <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
-                    {label}
-                  </dt>
-                  <dd className="text-sm font-medium text-slate-900 break-words">{val}</dd>
+          {/* Profile Details — 2 Vertical Sections */}
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold text-slate-900">Employee Details</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+              {/* Section 1: Personal Details */}
+              <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                <div className="px-4 py-2.5 bg-[#0F2744]/5 border-b border-slate-200">
+                  <p className="text-xs font-semibold text-[#0F2744] uppercase tracking-wide">
+                    1. Personal Details
+                  </p>
                 </div>
-              ))}
-            </dl>
+                <dl className="flex flex-col divide-y divide-slate-100">
+                  {personalDetails.map(([label, val]) => (
+                    <div key={label} className="px-4 py-2.5 flex flex-col gap-0.5">
+                      <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                        {label}
+                      </dt>
+                      <dd className="text-sm font-medium text-slate-900 break-words">{val}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+
+              {/* Section 2: Work & Organizational Details */}
+              <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                <div className="px-4 py-2.5 bg-[#0F2744]/5 border-b border-slate-200">
+                  <p className="text-xs font-semibold text-[#0F2744] uppercase tracking-wide">
+                    2. Work &amp; Mine Details
+                  </p>
+                </div>
+                <dl className="flex flex-col divide-y divide-slate-100">
+                  {workDetails.map(([label, val]) => (
+                    <div key={label} className="px-4 py-2.5 flex flex-col gap-0.5">
+                      <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                        {label}
+                      </dt>
+                      <dd className="text-sm font-medium text-slate-900 break-words">{val}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            </div>
           </div>
 
           {/* Training History — Vertical Stacked Cards */}
@@ -539,11 +666,28 @@ export function EmployeeProfileDrawer({
 
           {/* Feedback History — Vertical Stacked Cards */}
           <div>
-            <div className="flex items-center gap-2 mb-3">
-              <MessageSquareText className="w-4 h-4 text-[#0F2744]" />
-              <h3 className="text-sm font-semibold text-slate-900">
-                Feedback History ({empFeedbackReqs.length})
-              </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <MessageSquareText className="w-4 h-4 text-[#0F2744]" />
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Feedback History ({empFeedbackReqs.length})
+                </h3>
+              </div>
+              {isAdmin && (
+                <button
+                  type="button"
+                  disabled={sendingFeedback}
+                  onClick={handleSendFeedbackInvite}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#0F2744] hover:bg-[#1A3A63] rounded-md disabled:opacity-60 cursor-pointer"
+                >
+                  {sendingFeedback ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  {sendingFeedback ? 'Sending...' : 'Send Feedback Form (SMS + Email)'}
+                </button>
+              )}
             </div>
             {empFeedbackReqs.length === 0 ? (
               <p className="text-xs text-slate-500 py-4 border border-dashed border-slate-200 rounded-md text-center">
@@ -553,6 +697,8 @@ export function EmployeeProfileDrawer({
               <div className="flex flex-col gap-3">
                 {empFeedbackReqs.map((req) => {
                   const resp = empFeedbackResps.find((r) => r.feedbackRequestId === req.id);
+                  const dl = getFeedbackDeadlineState(req);
+                  const isPending = req.status !== 'Submitted';
                   return (
                     <div
                       key={req.id}
@@ -570,7 +716,7 @@ export function EmployeeProfileDrawer({
                                 : 'text-slate-700'
                           }`}
                         >
-                          {req.status}
+                          {req.status} {isPending ? `· ${dl.label}` : ''}
                         </span>
                       </div>
                       <div>
@@ -588,9 +734,47 @@ export function EmployeeProfileDrawer({
                         <span className="text-slate-800">{req.emailStatus || '—'}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500">Source: </span>
-                        <span className="text-slate-800">{req.source}</span>
+                        <span className="text-slate-500">Warnings Sent: </span>
+                        <span className="text-slate-800 tabular-nums">{req.reminderCount ?? 0}</span>
                       </div>
+                      {isAdmin && isPending && (
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 mt-1">
+                          <button
+                            type="button"
+                            disabled={sendingWarningId !== null}
+                            onClick={() =>
+                              handleSendWarning(
+                                req.id,
+                                req.trainingName,
+                                'Reminder_24h',
+                                req.deadlineAt || dl.deadlineIso,
+                                req.reminderCount ?? 0,
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
+                          >
+                            <AlertTriangle className="w-3 h-3" />
+                            {sendingWarningId === `${req.id}:Reminder_24h` ? 'Sending...' : 'Send 24h Warning'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={sendingWarningId !== null}
+                            onClick={() =>
+                              handleSendWarning(
+                                req.id,
+                                req.trainingName,
+                                'Reminder_48h',
+                                req.deadlineAt || dl.deadlineIso,
+                                req.reminderCount ?? 0,
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#B91C1C] bg-red-50 border border-red-200 rounded hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                          >
+                            <AlertTriangle className="w-3 h-3" />
+                            {sendingWarningId === `${req.id}:Reminder_48h` ? 'Sending...' : 'Send 48h Final Warning'}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

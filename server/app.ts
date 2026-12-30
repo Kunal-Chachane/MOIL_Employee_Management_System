@@ -2,6 +2,7 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import nodemailer from 'nodemailer';
 import { z } from 'zod';
 import {
   SESSION_COOKIE_NAME,
@@ -56,8 +57,24 @@ const STATE_COOKIE_BASE: express.CookieOptions = {
 } as express.CookieOptions;
 
 function getSmsConfigStatus() {
-  const provider =
-    (process.env['SMS_PROVIDER'] || 'msg91').toLowerCase() === 'twilio' ? 'twilio' : 'msg91';
+  const rawProvider = (process.env['SMS_PROVIDER'] || '').toLowerCase().trim();
+  const hasTwilio = Boolean(
+    process.env['TWILIO_ACCOUNT_SID'] &&
+      process.env['TWILIO_AUTH_TOKEN'] &&
+      process.env['TWILIO_PHONE_NUMBER'],
+  );
+  const hasFast2Sms = Boolean(process.env['FAST2SMS_API_KEY']);
+  const hasMsg91 = Boolean(process.env['MSG91_AUTH_KEY'] && process.env['MSG91_SENDER_ID']);
+
+  const provider: 'msg91' | 'twilio' | 'fast2sms' =
+    rawProvider === 'twilio' || (!rawProvider && hasTwilio)
+      ? 'twilio'
+      : rawProvider === 'fast2sms' || (!rawProvider && hasFast2Sms)
+        ? 'fast2sms'
+        : rawProvider === 'msg91' || hasMsg91
+          ? 'msg91'
+          : 'msg91';
+
   if (provider === 'twilio') {
     const missing: string[] = [];
     if (!process.env['TWILIO_ACCOUNT_SID']) missing.push('TWILIO_ACCOUNT_SID');
@@ -69,6 +86,17 @@ function getSmsConfigStatus() {
       missingVars: missing,
       dltConfigured: false,
       senderId: process.env['TWILIO_PHONE_NUMBER'] || null,
+    };
+  }
+  if (provider === 'fast2sms') {
+    const missing: string[] = [];
+    if (!process.env['FAST2SMS_API_KEY']) missing.push('FAST2SMS_API_KEY');
+    return {
+      provider: 'fast2sms' as const,
+      configured: missing.length === 0,
+      missingVars: missing,
+      dltConfigured: false,
+      senderId: 'Fast2SMS',
     };
   }
   const missing: string[] = [];
@@ -104,8 +132,31 @@ function getSurveyMonkeyConfigStatus(
 }
 
 function getEmailConfigStatus() {
-  const provider =
-    (process.env['EMAIL_PROVIDER'] || '').toLowerCase() === 'sendgrid' ? 'sendgrid' : 'resend';
+  const rawProvider = (process.env['EMAIL_PROVIDER'] || '').toLowerCase().trim();
+  const hasGmail = Boolean(process.env['GMAIL_USER'] && process.env['GMAIL_APP_PASSWORD']);
+  const hasSendGrid = Boolean(process.env['SENDGRID_API_KEY'] && process.env['EMAIL_FROM']);
+  const hasResend = Boolean(process.env['RESEND_API_KEY'] && process.env['EMAIL_FROM']);
+
+  const provider: 'gmail' | 'resend' | 'sendgrid' =
+    rawProvider === 'gmail' || (!rawProvider && hasGmail)
+      ? 'gmail'
+      : rawProvider === 'sendgrid' || (!rawProvider && hasSendGrid)
+        ? 'sendgrid'
+        : rawProvider === 'resend' || hasResend
+          ? 'resend'
+          : 'gmail';
+
+  if (provider === 'gmail') {
+    const missing: string[] = [];
+    if (!process.env['GMAIL_USER']) missing.push('GMAIL_USER');
+    if (!process.env['GMAIL_APP_PASSWORD']) missing.push('GMAIL_APP_PASSWORD');
+    return {
+      provider: 'gmail' as const,
+      configured: missing.length === 0,
+      missingVars: missing,
+      fromAddress: process.env['EMAIL_FROM'] || process.env['GMAIL_USER'] || null,
+    };
+  }
   const missing: string[] = [];
   if (!process.env['EMAIL_FROM']) missing.push('EMAIL_FROM');
   if (provider === 'sendgrid') {
@@ -193,13 +244,70 @@ app.post('/api/sms/send', async (req, res) => {
     res.status(503).json({
       ok: false,
       status: 'NotConfigured',
-      provider: smsCfg.provider === 'twilio' ? 'Twilio' : 'MSG91',
+      provider:
+        smsCfg.provider === 'twilio'
+          ? 'Twilio'
+          : smsCfg.provider === 'fast2sms'
+            ? 'Fast2SMS'
+            : 'MSG91',
       error: `SMS provider (${smsCfg.provider.toUpperCase()}) credentials are missing: ${smsCfg.missingVars.join(', ')}. Configure them in your hosting environment variables.`,
     });
     return;
   }
 
   try {
+    if (smsCfg.provider === 'fast2sms') {
+      const indian10 = normalizedPhone.startsWith('91') && normalizedPhone.length === 12
+        ? normalizedPhone.slice(2)
+        : normalizedPhone;
+      if (!/^[6-9]\d{9}$/.test(indian10)) {
+        res.status(400).json({
+          ok: false,
+          status: 'InvalidNumber',
+          provider: 'Fast2SMS',
+          error: 'Fast2SMS requires a valid 10-digit Indian mobile number.',
+        });
+        return;
+      }
+
+      const response = await fetch('https://www.fast2sms.com/dev/bulkV2', {
+        method: 'POST',
+        headers: {
+          authorization: process.env['FAST2SMS_API_KEY']!,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          route: 'q',
+          message: parsed.data.message,
+          language: 'english',
+          flash: 0,
+          numbers: indian10,
+        }),
+      });
+      const data = (await response.json()) as {
+        return?: boolean;
+        request_id?: string;
+        message?: string | string[];
+      };
+      if (!response.ok || !data.return) {
+        const msg = Array.isArray(data.message) ? data.message.join(', ') : data.message;
+        res.status(502).json({
+          ok: false,
+          status: 'Failed',
+          provider: 'Fast2SMS',
+          error: msg || `Fast2SMS rejected request (HTTP ${response.status})`,
+        });
+        return;
+      }
+      res.json({
+        ok: true,
+        status: 'Sent',
+        provider: 'Fast2SMS',
+        providerMessageId: data.request_id || 'submitted',
+      });
+      return;
+    }
+
     if (smsCfg.provider === 'twilio') {
       const accountSid = process.env['TWILIO_ACCOUNT_SID']!;
       const authToken = process.env['TWILIO_AUTH_TOKEN']!;
@@ -358,7 +466,12 @@ app.post('/api/email/send', async (req, res) => {
     res.status(503).json({
       ok: false,
       status: 'NotConfigured',
-      provider: emailCfg.provider === 'sendgrid' ? 'SendGrid' : 'Resend',
+      provider:
+        emailCfg.provider === 'sendgrid'
+          ? 'SendGrid'
+          : emailCfg.provider === 'gmail'
+            ? 'Gmail'
+            : 'Resend',
       error: `Email provider (${emailCfg.provider.toUpperCase()}) credentials are missing: ${emailCfg.missingVars.join(', ')}. Configure them in your hosting environment variables.`,
     });
     return;
@@ -371,6 +484,33 @@ app.post('/api/email/send', async (req, res) => {
   const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#1E293B;max-width:560px;">${safeBody}${ctaHtml}<hr style="margin-top:24px;border:none;border-top:1px solid #E2E8F0;"/><p style="font-size:11px;color:#64748B;">MOIL Employee 360 — Training Feedback &amp; Alert System</p></div>`;
 
   try {
+    if (emailCfg.provider === 'gmail') {
+      const gmailUser = process.env['GMAIL_USER']!;
+      const gmailPass = process.env['GMAIL_APP_PASSWORD']!.replace(/\s+/g, '');
+      const fromAddress = process.env['EMAIL_FROM'] || gmailUser;
+      const transporter = nodemailer.createTransport({
+        service: 'gmail',
+        auth: {
+          user: gmailUser,
+          pass: gmailPass,
+        },
+      });
+      const info = await transporter.sendMail({
+        from: `MOIL Employee 360 <${fromAddress}>`,
+        to: parsed.data.to,
+        subject: parsed.data.subject,
+        text: parsed.data.message,
+        html,
+      });
+      res.json({
+        ok: true,
+        status: 'Sent',
+        provider: 'Gmail',
+        providerMessageId: info.messageId || 'submitted',
+      });
+      return;
+    }
+
     if (emailCfg.provider === 'sendgrid') {
       const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
         method: 'POST',

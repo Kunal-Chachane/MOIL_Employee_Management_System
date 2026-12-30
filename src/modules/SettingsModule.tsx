@@ -5,7 +5,7 @@ import { useData } from '../context/DataContext';
 import { downloadExcelTemplate, exportRowsToExcel } from '../lib/excel';
 import { firebaseConfig } from '../lib/firebase';
 import { CronSchedulerPanel } from '../components/CronSchedulerPanel';
-import { formatTrainingDuration, getTrainingDurationDays } from '../lib/utils';
+import { formatGenderFull, formatTrainingDuration, getTrainingDurationDays } from '../lib/utils';
 import { buildAllEmployeesDirectoryPdf, buildCompleteExcelDataPdf } from '../lib/pdfReports';
 import { usePdfPreview } from '../components/PdfPreviewModal';
 import {
@@ -83,7 +83,7 @@ export function SettingsModule() {
       Designation: r.designation || '',
       Batch: r.batch || '',
       'Mine Name': r.mineName || '',
-      'M/F': r.gender || '',
+      Gender: formatGenderFull(r.gender) === '—' ? '' : formatGenderFull(r.gender),
       'Executive / Non Executive': r.executiveCategory || '',
       'Training Name': r.trainingName,
       Venue: r.venue || '',
@@ -479,10 +479,13 @@ export function SettingsModule() {
           (never in frontend <code className="font-mono">VITE_</code> variables):
         </p>
         <ul className="list-disc pl-5 space-y-1 font-mono text-[11px] text-slate-700 pt-1">
-          <li>SMS_PROVIDER (&quot;msg91&quot; or &quot;twilio&quot;)</li>
+          <li>SMS_PROVIDER (&quot;fast2sms&quot;, &quot;msg91&quot;, or &quot;twilio&quot;)</li>
+          <li>FAST2SMS_API_KEY (simple Indian SMS gateway)</li>
           <li>MSG91_AUTH_KEY, MSG91_SENDER_ID, MSG91_DLT_ENTITY_ID, MSG91_DLT_TEMPLATE_ID</li>
           <li>TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER</li>
-          <li>EMAIL_PROVIDER (&quot;resend&quot; or &quot;sendgrid&quot;), EMAIL_FROM, RESEND_API_KEY, SENDGRID_API_KEY</li>
+          <li>EMAIL_PROVIDER (&quot;gmail&quot;, &quot;resend&quot;, or &quot;sendgrid&quot;)</li>
+          <li>GMAIL_USER, GMAIL_APP_PASSWORD (free Gmail SMTP via 16-char App Password)</li>
+          <li>EMAIL_FROM, RESEND_API_KEY, SENDGRID_API_KEY (for Resend / SendGrid)</li>
           <li>CRON_JOB_SECRET (optional bearer key for /api/sms/cron-check)</li>
           <li>SURVEYMONKEY_CLIENT_ID, SURVEYMONKEY_CLIENT_SECRET, SURVEYMONKEY_WEBHOOK_SECRET</li>
           <li>QR_TOKEN_SECRET (optional HMAC signing secret for permanent QR tokens)</li>

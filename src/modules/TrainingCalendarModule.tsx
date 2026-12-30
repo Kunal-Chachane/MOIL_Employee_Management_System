@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Search,
   Building2,
+  BarChart3,
 } from 'lucide-react';
 import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -33,6 +34,7 @@ import {
   sumTrainingDurationDays,
 } from '../lib/utils';
 import { exportTableToPdf } from '../lib/exports';
+import { MineComplianceAnalytics } from '../components/MineComplianceAnalytics';
 import { buildProgrammeSummaryPdf } from '../lib/pdfReports';
 import { logAuditEvent } from '../lib/audit';
 import { useToast } from '../components/Toast';
@@ -199,7 +201,7 @@ const EMPTY_FORM = (defaultDate: string): FormState => ({
 
 export function TrainingCalendarModule() {
   const { firebaseUser, isAdmin, role } = useAuth();
-  const { programmes, trainingRecords, feedbackRequests, feedbackResponses, loadingData } = useData();
+  const { employees, programmes, trainingRecords, feedbackRequests, feedbackResponses, loadingData } = useData();
   const { notify } = useToast();
   const { openPdfPreview } = usePdfPreview();
 
@@ -208,7 +210,7 @@ export function TrainingCalendarModule() {
 
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
-  const [viewMode, setViewMode] = useState<'calendar' | 'agenda'>('calendar');
+  const [viewMode, setViewMode] = useState<'calendar' | 'agenda' | 'analytics'>('calendar');
 
   const [mineFilter, setMineFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | TrainingStatus>('');
@@ -646,6 +648,16 @@ export function TrainingCalendarModule() {
               <List className="w-3.5 h-3.5" />
               Agenda
             </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('analytics')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded cursor-pointer ${
+                viewMode === 'analytics' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              Analytics
+            </button>
           </div>
 
           <button
@@ -814,6 +826,17 @@ export function TrainingCalendarModule() {
             ))}
           </div>
         </div>
+      ) : viewMode === 'analytics' ? (
+        <MineComplianceAnalytics
+          employees={employees}
+          trainingRecords={trainingRecords}
+          programmes={programmes}
+          compact
+          onSelectMine={(mine) => {
+            setMineFilter(mine);
+            setViewMode('agenda');
+          }}
+        />
       ) : viewMode === 'calendar' ? (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
           {/* Month Grid */}

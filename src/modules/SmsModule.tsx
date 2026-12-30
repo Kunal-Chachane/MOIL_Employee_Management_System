@@ -8,6 +8,8 @@ import {
   Loader2,
   Mail,
   BellRing,
+  MessageSquare,
+  CheckCircle2,
 } from 'lucide-react';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -24,6 +26,7 @@ import { buildFeedbackQrUrl } from '../lib/qr';
 import { DEFAULT_REMINDER_HOURS } from '../lib/constants';
 import { logAuditEvent } from '../lib/audit';
 import { useToast } from '../components/Toast';
+import { run24And48HourWarningSweep } from '../lib/feedbackAlerts';
 
 export function SmsModule() {
   const { firebaseUser, isAdmin, role } = useAuth();
@@ -62,6 +65,26 @@ export function SmsModule() {
     (settings?.reminderScheduleHours || DEFAULT_REMINDER_HOURS).join(', '),
   );
   const [savingSettings, setSavingSettings] = useState(false);
+
+  // Direct Live SMS & Email Test Panel state
+  const [testPhone, setTestPhone] = useState('');
+  const [testSmsMsg, setTestSmsMsg] = useState(
+    'MOIL Employee 360: Please complete your manganese mining safety training feedback form.',
+  );
+  const [sendingTestSms, setSendingTestSms] = useState(false);
+  const [testSmsResult, setTestSmsResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const [testEmail, setTestEmail] = useState('');
+  const [testEmailSubject, setTestEmailSubject] = useState(
+    'MOIL Employee 360 — Training Alert & Feedback Reminder',
+  );
+  const [testEmailMsg, setTestEmailMsg] = useState(
+    'Dear Employee,\n\nThis is a live notification from MOIL Employee 360 regarding your upcoming mining safety workshop and training feedback.\n\nRegards,\nMOIL Training Cell, Nagpur',
+  );
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
+  const [testEmailResult, setTestEmailResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [sendingAlertEmailId, setSendingAlertEmailId] = useState<string | null>(null);
+  const [sweepingWarnings, setSweepingWarnings] = useState(false);
 
   const submittedReqIds = useMemo(
     () => new Set(feedbackRequests.filter((r) => r.status === 'Submitted').map((r) => r.id)),
@@ -120,7 +143,7 @@ export function SmsModule() {
       const data = (await resp.json()) as {
         ok: boolean;
         status: string;
-        provider?: 'MSG91' | 'Twilio';
+        provider?: 'MSG91' | 'Twilio' | 'Fast2SMS';
         providerMessageId?: string;
         error?: string;
       };
@@ -225,6 +248,174 @@ export function SmsModule() {
     }
   };
 
+  const handleSendTestSms = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || !testPhone.trim() || !testSmsMsg.trim()) return;
+    setSendingTestSms(true);
+    setTestSmsResult(null);
+    try {
+      const resp = await fetch('/api/sms/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mobileNumber: testPhone.trim(),
+          message: testSmsMsg.trim(),
+          dltTemplateId: dltTemplateId || undefined,
+          senderId: senderId || undefined,
+        }),
+      });
+      const data = (await resp.json()) as {
+        ok: boolean;
+        provider?: string;
+        providerMessageId?: string;
+        error?: string;
+      };
+      if (data.ok) {
+        const msg = `SMS sent via ${data.provider || 'gateway'} (ID: ${data.providerMessageId || 'ok'}).`;
+        setTestSmsResult({ ok: true, text: msg });
+        notify('success', 'Real SMS sent', msg);
+      } else {
+        const msg = data.error || 'SMS gateway rejected the request.';
+        setTestSmsResult({ ok: false, text: msg });
+        notify('error', 'SMS not sent', msg);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Network error sending SMS';
+      setTestSmsResult({ ok: false, text: msg });
+      notify('error', 'SMS error', msg);
+    } finally {
+      setSendingTestSms(false);
+    }
+  };
+
+  const handleSendTestEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || !testEmail.trim() || !testEmailSubject.trim() || !testEmailMsg.trim()) return;
+    setSendingTestEmail(true);
+    setTestEmailResult(null);
+    try {
+      const resp = await fetch('/api/email/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to: testEmail.trim(),
+          subject: testEmailSubject.trim(),
+          message: testEmailMsg.trim(),
+        }),
+      });
+      const data = (await resp.json()) as {
+        ok: boolean;
+        provider?: string;
+        providerMessageId?: string;
+        error?: string;
+      };
+      if (data.ok) {
+        const msg = `Email sent via ${data.provider || 'gateway'} (ID: ${data.providerMessageId || 'ok'}).`;
+        setTestEmailResult({ ok: true, text: msg });
+        notify('success', 'Real Email sent', msg);
+      } else {
+        const msg = data.error || 'Email gateway rejected the request.';
+        setTestEmailResult({ ok: false, text: msg });
+        notify('error', 'Email not sent', msg);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Network error sending email';
+      setTestEmailResult({ ok: false, text: msg });
+      notify('error', 'Email error', msg);
+    } finally {
+      setSendingTestEmail(false);
+    }
+  };
+
+  const handleSendAlertEmail = async (
+    reqId: string,
+    toEmail: string,
+    employeeName: string,
+    empNo: string,
+    trainingName: string,
+    deadlineLabel: string,
+    deadlineIso: string,
+  ) => {
+    if (!isAdmin) return;
+    setSendingAlertEmailId(reqId);
+    try {
+      const fbUrl = buildFeedbackQrUrl(reqId);
+      const resp = await fetch('/api/email/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to: toEmail,
+          subject: `ALERT (${deadlineLabel}): MOIL Training Feedback — ${trainingName}`,
+          message: `Dear ${employeeName},\n\nYour feedback form for "${trainingName}" is ${deadlineLabel} (deadline: ${formatDisplayDate(deadlineIso)}).\n\nPlease click the button below to submit your feedback.\n\nRegards,\nMOIL Training Cell`,
+          feedbackUrl: fbUrl,
+        }),
+      });
+      const data = (await resp.json()) as {
+        ok: boolean;
+        provider?: string;
+        providerMessageId?: string;
+        error?: string;
+      };
+      if (data.ok) {
+        await updateDoc(doc(db, 'feedback_requests', reqId), {
+          emailStatus: 'Sent',
+          updatedAt: new Date().toISOString(),
+        });
+        await logAuditEvent({
+          action: 'EMAIL_SENT',
+          entityType: 'feedback_requests',
+          entityId: reqId,
+          description: `Sent live feedback alert email to ${toEmail} (Emp No. ${empNo}) via ${data.provider || 'Email'}`,
+          userRole: role || 'admin',
+        });
+        notify('success', 'Real email sent', `Delivered to ${toEmail}`);
+      } else {
+        notify('error', 'Email not sent', data.error || 'Email gateway rejected or unconfigured.');
+      }
+    } catch (err) {
+      notify('error', 'Email send failed', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSendingAlertEmailId(null);
+    }
+  };
+
+  const handleRunWarningSweep = async () => {
+    if (!firebaseUser || !isAdmin) return;
+    setSweepingWarnings(true);
+    try {
+      const res = await run24And48HourWarningSweep({
+        feedbackRequests,
+        employees,
+        integrationStatus,
+        firebaseUid: firebaseUser.uid,
+        userRole: role || 'admin',
+      });
+      if (res.warnings24Sent > 0 || res.warnings48Sent > 0) {
+        notify(
+          'success',
+          '24h / 48h warnings sent',
+          `24h: ${res.warnings24Sent} · 48h: ${res.warnings48Sent} (${res.smsSent} SMS, ${res.emailSent} Email)`,
+        );
+      } else if (res.skippedUnconfigured > 0) {
+        notify(
+          'info',
+          'Gateways not configured',
+          `${res.skippedUnconfigured} pending request(s) qualify for 24h/48h warning. Add Gmail/Fast2SMS keys in Environment Variables.`,
+        );
+      } else {
+        notify(
+          'info',
+          'No overdue 24h/48h warnings due',
+          `Checked ${res.checked} pending feedback request(s). Already-submitted forms are automatically skipped.`,
+        );
+      }
+    } catch (err) {
+      notify('error', 'Warning sweep failed', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSweepingWarnings(false);
+    }
+  };
+
   const smsCfg = integrationStatus?.sms;
   const emailCfg = integrationStatus?.email;
 
@@ -236,10 +427,25 @@ export function SmsModule() {
             SMS, Email &amp; Deadline Alerts
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            MSG91 / Twilio SMS &amp; Resend / SendGrid Email gateways · Never fakes delivery status
+            Fast2SMS / MSG91 / Twilio SMS &amp; Gmail SMTP / Resend / SendGrid Email gateways · Never fakes delivery status
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && (
+            <button
+              type="button"
+              disabled={sweepingWarnings}
+              onClick={handleRunWarningSweep}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-md disabled:opacity-60 cursor-pointer"
+            >
+              {sweepingWarnings ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <BellRing className="w-3.5 h-3.5" />
+              )}
+              {sweepingWarnings ? 'Checking...' : 'Run 24h / 48h Warning Sweep'}
+            </button>
+          )}
           <button
             type="button"
             onClick={refreshIntegrationStatus}
@@ -268,21 +474,21 @@ export function SmsModule() {
               : 'bg-amber-50/70 border-amber-200 text-amber-900'
           }`}
         >
-          <AlertTriangle
-            className={`w-4 h-4 shrink-0 mt-0.5 ${
-              smsCfg?.configured ? 'text-[#15803D]' : 'text-amber-700'
-            }`}
-          />
+          {smsCfg?.configured ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#15803D]" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+          )}
           <div>
             <p className="font-semibold">
               {smsCfg?.configured
-                ? `SMS Gateway Configured: ${smsCfg.provider.toUpperCase()} (${smsCfg.senderId})`
-                : `SMS Gateway Not Configured (${(smsCfg?.provider || 'msg91').toUpperCase()})`}
+                ? `SMS Gateway Ready: ${smsCfg.provider.toUpperCase()} (${smsCfg.senderId})`
+                : `SMS Gateway Not Configured (${(smsCfg?.provider || 'fast2sms').toUpperCase()})`}
             </p>
             <p className="mt-1">
               {smsCfg?.configured
-                ? 'Live server-side SMS dispatch is ready.'
-                : `Missing in Settings > Secrets: ${(smsCfg?.missingVars || ['MSG91_AUTH_KEY', 'MSG91_SENDER_ID']).join(', ')}.`}
+                ? 'Live server-side SMS dispatch is active.'
+                : `Add FAST2SMS_API_KEY (easiest for India) or MSG91 / Twilio keys in hosting Environment Variables. Missing: ${(smsCfg?.missingVars || ['FAST2SMS_API_KEY']).join(', ')}.`}
             </p>
           </div>
         </div>
@@ -302,17 +508,142 @@ export function SmsModule() {
           <div>
             <p className="font-semibold">
               {emailCfg?.configured
-                ? `Email Gateway Configured: ${emailCfg.provider.toUpperCase()} (${emailCfg.fromAddress})`
-                : `Email Gateway Not Configured (${(emailCfg?.provider || 'resend').toUpperCase()})`}
+                ? `Email Gateway Ready: ${emailCfg.provider.toUpperCase()} (${emailCfg.fromAddress})`
+                : `Email Gateway Not Configured (${(emailCfg?.provider || 'gmail').toUpperCase()})`}
             </p>
             <p className="mt-1">
               {emailCfg?.configured
-                ? 'Live server-side email dispatch is ready.'
-                : `Missing in Settings > Secrets: ${(emailCfg?.missingVars || ['EMAIL_FROM', 'RESEND_API_KEY']).join(', ')}. You can still use Mail Draft links below.`}
+                ? 'Live server-side email dispatch is active.'
+                : `Free & easiest: add GMAIL_USER and GMAIL_APP_PASSWORD (16-char Google App Password) in Environment Variables. Missing: ${(emailCfg?.missingVars || ['GMAIL_USER', 'GMAIL_APP_PASSWORD']).join(', ')}.`}
             </p>
           </div>
         </div>
       </div>
+
+      {/* Live Test & Direct Send Panel (SMS & Email) */}
+      {isAdmin && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <form
+            onSubmit={handleSendTestSms}
+            className="bg-white border border-slate-200 rounded-lg p-4 space-y-3"
+          >
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <MessageSquare className="w-4 h-4 text-[#0F2744]" />
+              <span>Send Live SMS</span>
+            </div>
+            <label className="block">
+              <span className="text-xs font-medium text-slate-700">Mobile Number (10-digit Indian)</span>
+              <input
+                type="tel"
+                value={testPhone}
+                onChange={(e) => setTestPhone(e.target.value)}
+                placeholder="e.g. 9876543210"
+                required
+                className="mt-1 w-full px-3 py-1.5 text-xs border border-slate-200 rounded-md"
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs font-medium text-slate-700">Message</span>
+              <textarea
+                rows={3}
+                value={testSmsMsg}
+                onChange={(e) => setTestSmsMsg(e.target.value)}
+                required
+                className="mt-1 w-full px-3 py-1.5 text-xs border border-slate-200 rounded-md"
+              />
+            </label>
+            {testSmsResult && (
+              <p
+                className={`text-xs rounded px-2.5 py-1.5 ${
+                  testSmsResult.ok
+                    ? 'bg-emerald-50 text-[#15803D] border border-emerald-200'
+                    : 'bg-red-50 text-[#B91C1C] border border-red-200'
+                }`}
+              >
+                {testSmsResult.text}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={sendingTestSms}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#0F2744] hover:bg-[#1A3A63] rounded-md disabled:opacity-60 cursor-pointer"
+            >
+              {sendingTestSms ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+              {sendingTestSms ? 'Sending SMS...' : 'Send Real SMS'}
+            </button>
+          </form>
+
+          <form
+            onSubmit={handleSendTestEmail}
+            className="bg-white border border-slate-200 rounded-lg p-4 space-y-3"
+          >
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Mail className="w-4 h-4 text-[#B91C1C]" />
+              <span>Send Live Email</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label className="block">
+                <span className="text-xs font-medium text-slate-700">Recipient Email</span>
+                <input
+                  type="email"
+                  value={testEmail}
+                  onChange={(e) => setTestEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  required
+                  className="mt-1 w-full px-3 py-1.5 text-xs border border-slate-200 rounded-md"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-slate-700">Subject</span>
+                <input
+                  type="text"
+                  value={testEmailSubject}
+                  onChange={(e) => setTestEmailSubject(e.target.value)}
+                  required
+                  className="mt-1 w-full px-3 py-1.5 text-xs border border-slate-200 rounded-md"
+                />
+              </label>
+            </div>
+            <label className="block">
+              <span className="text-xs font-medium text-slate-700">Message</span>
+              <textarea
+                rows={3}
+                value={testEmailMsg}
+                onChange={(e) => setTestEmailMsg(e.target.value)}
+                required
+                className="mt-1 w-full px-3 py-1.5 text-xs border border-slate-200 rounded-md"
+              />
+            </label>
+            {testEmailResult && (
+              <p
+                className={`text-xs rounded px-2.5 py-1.5 ${
+                  testEmailResult.ok
+                    ? 'bg-emerald-50 text-[#15803D] border border-emerald-200'
+                    : 'bg-red-50 text-[#B91C1C] border border-red-200'
+                }`}
+              >
+                {testEmailResult.text}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={sendingTestEmail}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-md disabled:opacity-60 cursor-pointer"
+            >
+              {sendingTestEmail ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+              {sendingTestEmail ? 'Sending Email...' : 'Send Real Email'}
+            </button>
+          </form>
+        </div>
+      )}
 
       {/* Deadline Alerts Panel */}
       {urgentAlerts.length > 0 && (
@@ -343,6 +674,31 @@ export function SmsModule() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
+                    {isAdmin && emp?.emailId && (
+                      <button
+                        type="button"
+                        disabled={sendingAlertEmailId === req.id}
+                        onClick={() =>
+                          handleSendAlertEmail(
+                            req.id,
+                            emp.emailId!,
+                            req.employeeName,
+                            req.empNo,
+                            req.trainingName,
+                            dl.label,
+                            dl.deadlineIso,
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 font-medium text-white bg-[#0F2744] hover:bg-[#1A3A63] rounded disabled:opacity-50 cursor-pointer"
+                      >
+                        {sendingAlertEmailId === req.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5" />
+                        )}
+                        Send Email
+                      </button>
+                    )}
                     {mailHref && (
                       <a
                         href={mailHref}

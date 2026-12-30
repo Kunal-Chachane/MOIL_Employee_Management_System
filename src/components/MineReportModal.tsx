@@ -32,10 +32,12 @@ import {
   buildMailtoFeedbackUrl,
   classifyWorkforceCategory,
   formatDisplayDate,
+  formatGenderFull,
   formatTrainingDuration,
   getFeedbackDeadlineState,
   getTrainingDurationDays,
   isRetiredEmployee,
+  normalizeGenderCategory,
   parseFlexibleDate,
 } from '../lib/utils';
 import { exportDataset, exportMultiSheetWorkbook } from '../lib/exports';
@@ -99,7 +101,7 @@ export function MineReportModal({ mineName, onClose, onApplyAsFilter }: MineRepo
       if (execFilter && classifyWorkforceCategory(e) !== execFilter) return false;
       const d = e.nameOfDepartment || e.department || '';
       if (deptFilter && d !== deptFilter) return false;
-      if (genderFilter && (e.gender || '').toUpperCase() !== genderFilter.toUpperCase()) return false;
+      if (genderFilter && normalizeGenderCategory(e.gender) !== genderFilter) return false;
       if (q) {
         const hay = [e.empNo, e.employeeName, e.designation, e.grade, d].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
@@ -115,7 +117,7 @@ export function MineReportModal({ mineName, onClose, onApplyAsFilter }: MineRepo
       if (execFilter && classifyWorkforceCategory(r) !== execFilter) return false;
       const d = r.nameOfDepartment || r.department || '';
       if (deptFilter && d !== deptFilter) return false;
-      if (genderFilter && (r.gender || '').toUpperCase() !== genderFilter.toUpperCase()) return false;
+      if (genderFilter && normalizeGenderCategory(r.gender) !== genderFilter) return false;
       if (typeFilter) {
         const isOut = /out/i.test(r.outsideInside || '');
         if (typeFilter === 'Outside' && !isOut) return false;
@@ -216,15 +218,7 @@ export function MineReportModal({ mineName, onClose, onApplyAsFilter }: MineRepo
     [filteredEmps],
   );
   const genderChart = useMemo(
-    () =>
-      countBy(
-        filteredEmps.map((e) => {
-          const g = (e.gender || '').toUpperCase();
-          if (g === 'M' || g === 'MALE') return 'Male';
-          if (g === 'F' || g === 'FEMALE') return 'Female';
-          return 'Unspecified';
-        }),
-      ),
+    () => countBy(filteredEmps.map((e) => normalizeGenderCategory(e.gender))),
     [filteredEmps],
   );
   const execChart = useMemo(
@@ -558,8 +552,9 @@ export function MineReportModal({ mineName, onClose, onApplyAsFilter }: MineRepo
               className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md"
             >
               <option value="">All Genders</option>
-              <option value="M">Male</option>
-              <option value="F">Female</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Transgender">Transgender</option>
             </select>
             <select
               value={typeFilter}
@@ -796,7 +791,7 @@ export function MineReportModal({ mineName, onClose, onApplyAsFilter }: MineRepo
                         ['Grade', emp.grade || '—'],
                         ['Designation', emp.designation || '—'],
                         ['Department', emp.nameOfDepartment || emp.department || '—'],
-                        ['Gender', emp.gender || '—'],
+                        ['Gender', formatGenderFull(emp.gender)],
                         ['Status', emp.employmentStatus || 'Active'],
                         ['Mobile', emp.mobileNumber || '—'],
                         ['Email', emp.emailId || '—'],

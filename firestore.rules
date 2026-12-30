@@ -251,7 +251,7 @@ service cloud.firestore {
         isStr(data.empNo, 64) &&
         isStr(data.mobileNumber, 32) &&
         (data.messageType in ['Invitation', 'Reminder_24h', 'Reminder_48h', 'Reminder_72h', 'Manual']) &&
-        (data.provider in ['MSG91', 'Twilio', 'NotConfigured']) &&
+        (data.provider in ['MSG91', 'Twilio', 'Fast2SMS', 'NotConfigured']) &&
         (data.status in ['Pending', 'Sent', 'Delivered', 'Failed', 'InvalidNumber', 'Cancelled']) &&
         isStr(data.createdAt, 64) &&
         isStr(data.updatedAt, 64) &&

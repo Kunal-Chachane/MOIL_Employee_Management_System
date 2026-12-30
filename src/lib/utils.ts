@@ -32,6 +32,46 @@ export function maskEmail(email?: string): string {
   return `${visible}***@${parts[1]}`;
 }
 
+export type GenderCategory = 'Male' | 'Female' | 'Transgender' | 'Unspecified';
+
+export function normalizeGenderCategory(raw?: string): GenderCategory {
+  const s = String(raw || '').trim();
+  if (!s) return 'Unspecified';
+  const upper = s.toUpperCase().replace(/[^A-Z]/g, '');
+  if (
+    upper === 'T' ||
+    upper === 'TG' ||
+    upper === 'TRANS' ||
+    upper === 'TRANSGENDER' ||
+    upper === 'NONBINARY' ||
+    upper === 'NB' ||
+    upper === 'THIRD' ||
+    upper === 'THIRDGENDER' ||
+    upper === 'OTHER' ||
+    upper.startsWith('TRANS')
+  ) {
+    return 'Transgender';
+  }
+  if (upper === 'F' || upper === 'FEMALE' || upper === 'WOMAN' || upper === 'GIRL' || upper === 'W') {
+    return 'Female';
+  }
+  if (upper === 'M' || upper === 'MALE' || upper === 'MAN' || upper === 'BOY') {
+    return 'Male';
+  }
+  return 'Unspecified';
+}
+
+export function formatGenderFull(raw?: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return '—';
+  const cat = normalizeGenderCategory(s);
+  if (cat !== 'Unspecified') return cat;
+  return s
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
+}
+
 export function isRetiredEmployee(status?: string, dateOfRetirement?: string): boolean {
   if (status && /retir|superann|inactive|exit|resign|separat/i.test(status)) {
     return true;

@@ -18,6 +18,7 @@ import {
   GraduationCap,
   FileText,
   Award,
+  Send,
 } from 'lucide-react';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -28,9 +29,11 @@ import {
   classifyWorkforceCategory,
   employeeDocIdFromEmpNo,
   formatDisplayDate,
+  formatGenderFull,
   formatTrainingDuration,
   getFeedbackDeadlineState,
   isRetiredEmployee,
+  normalizeGenderCategory,
 } from '../lib/utils';
 import { exportDataset } from '../lib/exports';
 import {
@@ -43,7 +46,8 @@ import { useToast } from '../components/Toast';
 import { usePdfPreview } from '../components/PdfPreviewModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmployeeProfileDrawer } from '../components/EmployeeProfileDrawer';
-import { MOIL_COMPANY_PROFILE, MOIL_LOGO_URL } from '../lib/constants';
+import { MOIL_COMPANY_PROFILE, MOIL_LOGO_URL, VERIFIED_MOIL_MINES } from '../lib/constants';
+import { createEmployeeFeedbackAndNotify } from '../lib/feedbackAlerts';
 
 interface EmployeesModuleProps {
   mode: 'manage' | 'directory';
@@ -106,10 +110,23 @@ export function EmployeesModule({
   onOpenExcelImport,
 }: EmployeesModuleProps) {
   const { firebaseUser, isAdmin, role } = useAuth();
-  const { employees, trainingRecords, feedbackRequests, feedbackResponses, qrCodes, loadingData } = useData();
+  const {
+    employees,
+    trainingRecords,
+    feedbackRequests,
+    feedbackResponses,
+    feedbackForms,
+    qrCodes,
+    integrationStatus,
+    loadingData,
+  } = useData();
   const { notify } = useToast();
   const { openPdfPreview } = usePdfPreview();
   const [pdfBusyKey, setPdfBusyKey] = useState<string | null>(null);
+  const [autoSendFeedbackOnAdd, setAutoSendFeedbackOnAdd] = useState(true);
+  const [autoFeedbackTrainingName, setAutoFeedbackTrainingName] = useState(
+    'MOIL Safety & Induction Training',
+  );
 
   const [search, setSearch] = useState(globalSearch);
   const [mineFilter, setMineFilter] = useState('');
@@ -224,7 +241,7 @@ export function EmployeesModule({
       const d = emp.nameOfDepartment || emp.department || '';
       if (deptFilter && d !== deptFilter) return false;
       if (gradeFilter && emp.grade !== gradeFilter) return false;
-      if (genderFilter && (emp.gender || '').toLowerCase() !== genderFilter.toLowerCase()) {
+      if (genderFilter && normalizeGenderCategory(emp.gender) !== genderFilter) {
         return false;
       }
       if (execFilter && classifyWorkforceCategory(emp) !== execFilter) {
@@ -316,6 +333,8 @@ export function EmployeesModule({
   const openAdd = () => {
     setEditingEmployee(null);
     setFormState(EMPTY_FORM);
+    setAutoSendFeedbackOnAdd(true);
+    setAutoFeedbackTrainingName('MOIL Safety & Induction Training');
     setFormOpen(true);
   };
 
@@ -379,7 +398,29 @@ export function EmployeesModule({
         description: `${editingEmployee ? 'Updated' : 'Created'} employee ${payload.empNo} (${payload.employeeName})`,
         userRole: role || 'admin',
       });
-      notify('success', editingEmployee ? 'Employee updated' : 'Employee added');
+
+      if (!editingEmployee && autoSendFeedbackOnAdd && (payload.mobileNumber || payload.emailId)) {
+        const defaultForm = feedbackForms.find((f) => f.isDefault);
+        const savedEmp: Employee = {
+          id: docId,
+          ...payload,
+        };
+        const { dispatch } = await createEmployeeFeedbackAndNotify({
+          employee: savedEmp,
+          trainingName: autoFeedbackTrainingName.trim() || 'MOIL Safety & Induction Training',
+          integrationStatus,
+          firebaseUid: firebaseUser.uid,
+          userRole: role || 'admin',
+          defaultFormId: defaultForm?.id || '',
+        });
+        notify(
+          'success',
+          'Employee added & feedback form processed',
+          `SMS: ${dispatch.smsOk ? 'Sent' : dispatch.smsError || 'Queued'} · Email: ${dispatch.emailOk ? 'Sent' : dispatch.emailError || 'Pending'}`,
+        );
+      } else {
+        notify('success', editingEmployee ? 'Employee updated' : 'Employee added');
+      }
       setFormOpen(false);
     } catch (err) {
       notify('error', 'Save failed', err instanceof Error ? err.message : undefined);
@@ -446,7 +487,7 @@ export function EmployeesModule({
         Designation: emp.designation || '',
         'Mine Name': emp.mineName,
         Department: emp.nameOfDepartment || emp.department || '',
-        'M/F': emp.gender || '',
+        Gender: formatGenderFull(emp.gender) === '—' ? '' : formatGenderFull(emp.gender),
         'Workforce Category': classifyWorkforceCategory(emp),
         'Executive / Non Executive': emp.executiveCategory || '',
         'Employment Status': emp.employmentStatus || '',
@@ -754,8 +795,9 @@ export function EmployeesModule({
               className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white"
             >
               <option value="">All Genders</option>
-              <option value="M">Male (M)</option>
-              <option value="F">Female (F)</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Transgender">Transgender</option>
             </select>
             <select
               value={statusFilter}
@@ -926,20 +968,25 @@ export function EmployeesModule({
                   const totalTrg = empTrainings.length || emp.totalTrainings || 0;
                   const categoryLabel = classifyWorkforceCategory(emp);
                   const showTrainings = Boolean(focusedSingleEmployee) || isSearching || expandedEmpIds.has(emp.id);
-                  const verticalFields: Array<[string, string]> = [
+                  const personalFields: Array<[string, string]> = [
                     ['Employee ID', emp.empNo],
                     ['Employee Name', emp.employeeName],
-                    ['Category (Excel)', categoryLabel],
+                    ['Gender', formatGenderFull(emp.gender)],
+                    ['Caste', emp.caste || '—'],
+                    ['Mobile Number', emp.mobileNumber || '—'],
+                    ['Email ID', emp.emailId || '—'],
+                    ['Date of Retirement', formatDisplayDate(emp.dateOfRetirement)],
+                  ];
+                  const workFields: Array<[string, string]> = [
+                    ['Workforce Category', categoryLabel],
                     ['Grade', emp.grade || '—'],
                     ['Designation', emp.designation || '—'],
                     ['Mine Name', emp.mineName || '—'],
                     ['Department', emp.nameOfDepartment || emp.department || '—'],
-                    ['Gender', emp.gender || '—'],
+                    ['Batch', emp.batch || '—'],
+                    ['Employee Group', emp.employeeGroup || '—'],
+                    ['Employee Subgroup', emp.employeeSubgroupText || emp.employeeSubgroup || '—'],
                     ['Employment Status', emp.employmentStatus || 'Active'],
-                    ['Mobile Number', emp.mobileNumber || '—'],
-                    ['Email ID', emp.emailId || '—'],
-                    ['Caste', emp.caste || '—'],
-                    ['Date of Retirement', formatDisplayDate(emp.dateOfRetirement)],
                     ['Total Trainings Attended', String(totalTrg)],
                   ];
                   return (
@@ -1030,18 +1077,49 @@ export function EmployeesModule({
                           )}
                         </div>
                       </div>
-                      <dl className="flex flex-col divide-y divide-slate-100 border border-slate-100 rounded-md bg-white">
-                        {verticalFields.map(([label, val]) => (
-                          <div key={label} className="px-3.5 py-2 flex flex-col gap-0.5">
-                            <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
-                              {label}
-                            </dt>
-                            <dd className="text-xs font-medium text-slate-900 break-words">
-                              {val}
-                            </dd>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                        {/* Section 1: Personal Details (Vertical) */}
+                        <div className="border border-slate-200 rounded-md overflow-hidden bg-white">
+                          <div className="px-3.5 py-2 bg-[#0F2744]/5 border-b border-slate-200">
+                            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0F2744]">
+                              1. Personal Details
+                            </p>
                           </div>
-                        ))}
-                      </dl>
+                          <dl className="flex flex-col divide-y divide-slate-100">
+                            {personalFields.map(([label, val]) => (
+                              <div key={label} className="px-3.5 py-2 flex flex-col gap-0.5">
+                                <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                                  {label}
+                                </dt>
+                                <dd className="text-xs font-medium text-slate-900 break-words">
+                                  {val}
+                                </dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </div>
+
+                        {/* Section 2: Work & Mine Details (Vertical) */}
+                        <div className="border border-slate-200 rounded-md overflow-hidden bg-white">
+                          <div className="px-3.5 py-2 bg-[#0F2744]/5 border-b border-slate-200">
+                            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0F2744]">
+                              2. Work &amp; Mine Details
+                            </p>
+                          </div>
+                          <dl className="flex flex-col divide-y divide-slate-100">
+                            {workFields.map(([label, val]) => (
+                              <div key={label} className="px-3.5 py-2 flex flex-col gap-0.5">
+                                <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                                  {label}
+                                </dt>
+                                <dd className="text-xs font-medium text-slate-900 break-words">
+                                  {val}
+                                </dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </div>
+                      </div>
 
                       {/* Training Details & Status Panel (auto-shown when searching!) */}
                       {showTrainings && (
@@ -1372,41 +1450,233 @@ export function EmployeesModule({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-3.5 text-sm">
-              {[
-                ['empNo', 'Emp No. *', 'text', Boolean(editingEmployee)],
-                ['employeeName', 'Employee Name *', 'text', false],
-                ['mineName', 'Mine Name *', 'text', false],
-                ['grade', 'Grade', 'text', false],
-                ['designation', 'Designation', 'text', false],
-                ['batch', 'Batch', 'text', false],
-                ['gender', 'Gender (M/F)', 'text', false],
-                ['executiveCategory', 'Executive / Non Executive', 'text', false],
-                ['employmentStatus', 'Employment Status', 'text', false],
-                ['employeeGroup', 'Employee Group', 'text', false],
-                ['employeeSubgroup', 'Employee Subgroup', 'text', false],
-                ['employeeSubgroupText', 'Subgroup Text', 'text', false],
-                ['department', 'Department Code', 'text', false],
-                ['nameOfDepartment', 'Name of Department', 'text', false],
-                ['personnelSubareaText', 'Personnel Subarea Text', 'text', false],
-                ['dateOfRetirement', 'Date of Retirement', 'date', false],
-                ['caste', 'Caste', 'text', false],
-                ['mobileNumber', 'Mobile Number', 'text', false],
-                ['emailId', 'Email ID', 'email', false],
-              ].map(([key, label, type, disabled]) => (
-                <label key={String(key)} className="block">
-                  <span className="text-xs font-medium text-slate-700">{label}</span>
-                  <input
-                    type={String(type)}
-                    disabled={Boolean(disabled)}
-                    value={formState[key as keyof typeof formState]}
-                    onChange={(e) =>
-                      setFormState((prev) => ({ ...prev, [key as string]: e.target.value }))
-                    }
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-[#0F2744] disabled:bg-slate-50"
-                  />
-                </label>
-              ))}
+            <div className="flex-1 overflow-y-auto p-6 space-y-5 text-sm">
+              <datalist id="moil-mines-datalist">
+                {VERIFIED_MOIL_MINES.map((m) => (
+                  <option key={m.key} value={m.name} />
+                ))}
+                <option value="Parsoda" />
+              </datalist>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+                {/* Section 1: Personal Details */}
+                <div className="border border-slate-200 rounded-lg p-4 space-y-3 bg-slate-50/40">
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-[#0F2744] border-b border-slate-200 pb-2">
+                    1. Personal Details
+                  </h4>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Emp No. *</span>
+                    <input
+                      type="text"
+                      required
+                      disabled={Boolean(editingEmployee)}
+                      value={formState.empNo}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, empNo: e.target.value }))}
+                      placeholder="e.g. 10452"
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744] disabled:bg-slate-100"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Employee Name *</span>
+                    <input
+                      type="text"
+                      required
+                      value={formState.employeeName}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, employeeName: e.target.value }))}
+                      placeholder="Full name"
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Gender</span>
+                    <select
+                      value={formState.gender}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, gender: e.target.value }))}
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    >
+                      <option value="">Select Gender</option>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                      <option value="Transgender">Transgender</option>
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Caste</span>
+                    <input
+                      type="text"
+                      value={formState.caste}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, caste: e.target.value }))}
+                      placeholder="General / OBC / SC / ST"
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Mobile Number</span>
+                    <input
+                      type="tel"
+                      value={formState.mobileNumber}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, mobileNumber: e.target.value }))}
+                      placeholder="10-digit mobile for SMS"
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Email ID</span>
+                    <input
+                      type="email"
+                      value={formState.emailId}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, emailId: e.target.value }))}
+                      placeholder="name@example.com for Email"
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Date of Retirement</span>
+                    <input
+                      type="date"
+                      value={formState.dateOfRetirement}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, dateOfRetirement: e.target.value }))}
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    />
+                  </label>
+                </div>
+
+                {/* Section 2: Work & Mine Details */}
+                <div className="border border-slate-200 rounded-lg p-4 space-y-3 bg-slate-50/40">
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-[#0F2744] border-b border-slate-200 pb-2">
+                    2. Work &amp; Mine Details
+                  </h4>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Mine Name *</span>
+                    <input
+                      type="text"
+                      required
+                      list="moil-mines-datalist"
+                      value={formState.mineName}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, mineName: e.target.value }))}
+                      placeholder="Select or type MOIL mine"
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Executive / Non Executive</span>
+                    <select
+                      value={formState.executiveCategory}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, executiveCategory: e.target.value }))}
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    >
+                      <option value="Executive">Executive</option>
+                      <option value="Non-Executive">Non-Executive</option>
+                      <option value="PR Worker">PR Worker</option>
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Grade</span>
+                    <input
+                      type="text"
+                      value={formState.grade}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, grade: e.target.value }))}
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Designation</span>
+                    <input
+                      type="text"
+                      value={formState.designation}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, designation: e.target.value }))}
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Name of Department</span>
+                    <input
+                      type="text"
+                      value={formState.nameOfDepartment}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, nameOfDepartment: e.target.value }))}
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Department Code</span>
+                    <input
+                      type="text"
+                      value={formState.department}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, department: e.target.value }))}
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Batch</span>
+                    <input
+                      type="text"
+                      value={formState.batch}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, batch: e.target.value }))}
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Employment Status</span>
+                    <select
+                      value={formState.employmentStatus}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, employmentStatus: e.target.value }))}
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    >
+                      <option value="Active">Active</option>
+                      <option value="Retired">Retired</option>
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Employee Group</span>
+                    <input
+                      type="text"
+                      value={formState.employeeGroup}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, employeeGroup: e.target.value }))}
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Employee Subgroup</span>
+                    <input
+                      type="text"
+                      value={formState.employeeSubgroup}
+                      onChange={(e) => setFormState((prev) => ({ ...prev, employeeSubgroup: e.target.value }))}
+                      className="mt-1 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:border-[#0F2744]"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {!editingEmployee && (
+                <div className="border border-blue-200 bg-blue-50/60 rounded-lg p-3.5 space-y-2">
+                  <label className="flex items-start gap-2.5 cursor-pointer text-xs text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={autoSendFeedbackOnAdd}
+                      onChange={(e) => setAutoSendFeedbackOnAdd(e.target.checked)}
+                      className="mt-0.5 rounded border-slate-300 text-[#0F2744]"
+                    />
+                    <span>
+                      <strong className="inline-flex items-center gap-1 text-[#0F2744]">
+                        <Send className="w-3 h-3" />
+                        Auto-send Feedback Form via SMS &amp; Email on save
+                      </strong>
+                      <span className="block text-[11px] text-slate-600 mt-0.5">
+                        If left unfilled, automatic warning reminders trigger after 24 hours and 48 hours.
+                      </span>
+                    </span>
+                  </label>
+                  {autoSendFeedbackOnAdd && (
+                    <input
+                      type="text"
+                      value={autoFeedbackTrainingName}
+                      onChange={(e) => setAutoFeedbackTrainingName(e.target.value)}
+                      placeholder="Training / Workshop name for feedback link"
+                      className="w-full px-3 py-1.5 text-xs border border-blue-200 rounded-md bg-white"
+                    />
+                  )}
+                </div>
+              )}
             </div>
             <div className="px-6 py-4 border-t border-slate-200 flex items-center justify-end gap-2.5">
               <button

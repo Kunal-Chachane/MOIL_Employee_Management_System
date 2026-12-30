@@ -5,6 +5,7 @@ import { useData } from '../context/DataContext';
 import { exportDataset } from '../lib/exports';
 import {
   formatDisplayDate,
+  formatGenderFull,
   formatTrainingDuration,
   getTrainingDurationDays,
   sumTrainingDurationDays,
@@ -88,7 +89,7 @@ export function TrainingRecordsModule() {
         Designation: r.designation || '',
         Batch: r.batch || '',
         'Mine Name': r.mineName || '',
-        'M/F': r.gender || '',
+        Gender: formatGenderFull(r.gender) === '—' ? '' : formatGenderFull(r.gender),
         'Executive / Non Executive': r.executiveCategory || '',
         'Training Name': r.trainingName,
         Venue: r.venue || '',

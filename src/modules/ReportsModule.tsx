@@ -5,6 +5,7 @@ import { useData } from '../context/DataContext';
 import { exportDataset } from '../lib/exports';
 import {
   classifyWorkforceCategory,
+  formatGenderFull,
   formatTrainingDuration,
   getTrainingDurationDays,
   isRetiredEmployee,
@@ -74,7 +75,7 @@ export function ReportsModule() {
             Department: e.nameOfDepartment || e.department || '',
             'Workforce Category': classifyWorkforceCategory(e),
             Category: e.executiveCategory || '',
-            Gender: e.gender || '',
+            Gender: formatGenderFull(e.gender) === '—' ? '' : formatGenderFull(e.gender),
             Status: e.employmentStatus || 'Active',
             'Date of Retirement': e.dateOfRetirement || '',
           };

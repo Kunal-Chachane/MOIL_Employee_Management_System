@@ -78,10 +78,18 @@ export function CronSchedulerPanel() {
 
   const smsConfigured = Boolean(integrationStatus?.sms.configured);
   const smsProviderLabel =
-    integrationStatus?.sms.provider === 'twilio' ? 'Twilio' : 'MSG91';
+    integrationStatus?.sms.provider === 'twilio'
+      ? 'Twilio'
+      : integrationStatus?.sms.provider === 'fast2sms'
+        ? 'Fast2SMS'
+        : 'MSG91';
   const emailConfigured = Boolean(integrationStatus?.email.configured);
   const emailProviderLabel =
-    integrationStatus?.email.provider === 'sendgrid' ? 'SendGrid' : 'Resend';
+    integrationStatus?.email.provider === 'sendgrid'
+      ? 'SendGrid'
+      : integrationStatus?.email.provider === 'gmail'
+        ? 'Gmail'
+        : 'Resend';
 
   const queueItems = useMemo(() => {
     return feedbackRequests

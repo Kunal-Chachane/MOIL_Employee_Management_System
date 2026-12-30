@@ -39,6 +39,7 @@ import {
 import { logAuditEvent } from '../lib/audit';
 import { useToast } from '../components/Toast';
 import { usePdfPreview } from '../components/PdfPreviewModal';
+import { dispatchFeedbackInvitation } from '../lib/feedbackAlerts';
 
 const EMPTY_PROG = {
   trainingId: '',
@@ -289,8 +290,13 @@ export function TrainingsModule({
     try {
       const now = new Date().toISOString();
       const smsConfigured = Boolean(integrationStatus?.sms.configured);
+      const emailConfigured = Boolean(integrationStatus?.email.configured);
       const smsProviderLabel =
-        integrationStatus?.sms.provider === 'twilio' ? 'Twilio' : 'MSG91';
+        integrationStatus?.sms.provider === 'twilio'
+          ? 'Twilio'
+          : integrationStatus?.sms.provider === 'fast2sms'
+            ? 'Fast2SMS'
+            : 'MSG91';
       const defaultForm = feedbackForms.find((f) => f.isDefault);
       const chosenFormId = prog.feedbackFormId || defaultForm?.id || '';
 
@@ -302,6 +308,16 @@ export function TrainingsModule({
 
       let created = 0;
       const batch = writeBatch(db);
+      const toDispatch: Array<{
+        feedbackRequestId: string;
+        smsDocId?: string;
+        empNo: string;
+        employeeName: string;
+        mineName: string;
+        mobile: string;
+        email: string;
+        deadlineIso: string;
+      }> = [];
 
       recs.forEach((rec) => {
         if (existingKeys.has(rec.empNo)) return;
@@ -309,7 +325,6 @@ export function TrainingsModule({
         const tokenDocId = `fb_${safeRandomToken(12)}`;
         const mobile = emp?.mobileNumber || rec.mobileNumber || '';
         const email = emp?.emailId || rec.emailId || '';
-        const emailConfigured = Boolean(integrationStatus?.email.configured);
         const deadlineIso = new Date(Date.now() + 7 * 86400000).toISOString();
 
         batch.set(doc(db, 'feedback_requests', tokenDocId), {
@@ -338,8 +353,9 @@ export function TrainingsModule({
           updatedAt: now,
         });
 
+        let smsDocId: string | undefined;
         if (mobile) {
-          const smsDocId = `sms_${safeRandomToken(10)}`;
+          smsDocId = `sms_${safeRandomToken(10)}`;
           batch.set(doc(db, 'sms_notifications', smsDocId), {
             feedbackRequestId: tokenDocId,
             empNo: rec.empNo,
@@ -349,7 +365,7 @@ export function TrainingsModule({
             trainingProgrammeId: prog.id,
             trainingName: prog.name,
             messageType: 'Invitation',
-            messageBody: `Dear ${rec.employeeName}, please submit your feedback for "${prog.name}": ${window.location.origin}/?feedback=${tokenDocId}`,
+            messageBody: `MOIL Employee 360: Dear ${rec.employeeName}, please submit your feedback form for "${prog.name}": ${window.location.origin}/?feedback=${tokenDocId}`,
             provider: smsConfigured ? smsProviderLabel : 'NotConfigured',
             status: mobile.replace(/\D/g, '').length < 10 ? 'InvalidNumber' : 'Pending',
             scheduledAt: now,
@@ -359,6 +375,16 @@ export function TrainingsModule({
           });
         }
 
+        toDispatch.push({
+          feedbackRequestId: tokenDocId,
+          smsDocId,
+          empNo: rec.empNo,
+          employeeName: rec.employeeName,
+          mineName: rec.mineName || emp?.mineName || '',
+          mobile,
+          email,
+          deadlineIso,
+        });
         created++;
       });
 
@@ -374,22 +400,47 @@ export function TrainingsModule({
         await batch.commit();
       }
 
+      let smsSentCount = 0;
+      let emailSentCount = 0;
+      if (toDispatch.length > 0 && (smsConfigured || emailConfigured)) {
+        for (const item of toDispatch) {
+          const res = await dispatchFeedbackInvitation({
+            feedbackRequestId: item.feedbackRequestId,
+            existingSmsDocId: item.smsDocId,
+            empNo: item.empNo,
+            employeeName: item.employeeName,
+            mineName: item.mineName,
+            trainingProgrammeId: prog.id,
+            trainingName: prog.name,
+            mobileNumber: item.mobile,
+            emailId: item.email,
+            deadlineIso: item.deadlineIso,
+            messageType: 'Invitation',
+            integrationStatus,
+            firebaseUid: firebaseUser.uid,
+            userRole: role || 'admin',
+          });
+          if (res.smsOk) smsSentCount++;
+          if (res.emailOk) emailSentCount++;
+        }
+      }
+
       await logAuditEvent({
         action: 'FEEDBACK_REQUESTS_GENERATED',
         entityType: 'training_programmes',
         entityId: prog.id,
-        description: `Generated ${created} unique feedback requests & QR links for "${prog.name}"`,
+        description: `Generated ${created} feedback requests for "${prog.name}" (Auto-sent: ${smsSentCount} SMS, ${emailSentCount} Email)`,
         userRole: role || 'admin',
       });
 
       notify(
         'success',
         created > 0
-          ? `${created} feedback QR links created`
+          ? `${created} feedback links created`
           : 'Feedback requests already exist',
-        smsConfigured
-          ? 'SMS invitations queued for dispatch in SMS Notifications.'
-          : 'SMS gateway not configured — share QR links from Feedback Management.',
+        smsConfigured || emailConfigured
+          ? `Auto-sent ${smsSentCount} SMS & ${emailSentCount} Email. 24h & 48h warnings active if unfilled.`
+          : 'Configure SMS/Email env vars in Vercel to auto-send live messages.',
       );
       if (created > 0) onJumpToFeedback();
     } catch (err) {

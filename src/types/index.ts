@@ -242,7 +242,7 @@ export interface SmsNotification {
   trainingName?: string;
   messageType: SmsMessageType;
   messageBody?: string;
-  provider: 'MSG91' | 'Twilio' | 'NotConfigured';
+  provider: 'MSG91' | 'Twilio' | 'Fast2SMS' | 'NotConfigured';
   status: SmsStatus;
   providerMessageId?: string;
   dltTemplateId?: string;
@@ -346,14 +346,14 @@ export interface MineCoordinate {
 
 export interface ServerIntegrationStatus {
   sms: {
-    provider: 'msg91' | 'twilio';
+    provider: 'msg91' | 'twilio' | 'fast2sms';
     configured: boolean;
     missingVars: string[];
     dltConfigured: boolean;
     senderId: string | null;
   };
   email: {
-    provider: 'resend' | 'sendgrid';
+    provider: 'gmail' | 'resend' | 'sendgrid';
     configured: boolean;
     missingVars: string[];
     fromAddress: string | null;
