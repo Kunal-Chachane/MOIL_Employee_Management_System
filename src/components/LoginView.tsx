@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ShieldCheck, QrCode, FileSpreadsheet, BarChart3, ArrowRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { MOIL_COMPANY_PROFILE, MOIL_LOGO_URL } from '../lib/constants';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export function LoginView() {
   const { signInWithGoogle, authError } = useAuth();
@@ -145,6 +146,10 @@ export function LoginView() {
             <span>{signingIn ? 'Signing in...' : 'Sign in with Google'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
+
+          <div className="mt-3">
+            <PWAInstallButton variant="login" />
+          </div>
 
           <div className="mt-8 pt-6 border-t border-slate-200">
             <div className="flex items-start gap-2.5 text-xs text-slate-500">

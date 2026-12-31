@@ -1678,11 +1678,11 @@ export function EmployeesModule({
                 </div>
               )}
             </div>
-            <div className="px-6 py-4 border-t border-slate-200 flex items-center justify-end gap-2.5">
+            <div className="px-4 sm:px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0 bg-white">
               <button
                 type="button"
                 onClick={() => setFormOpen(false)}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
               >
                 Cancel
               </button>

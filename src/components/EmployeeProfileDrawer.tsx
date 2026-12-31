@@ -370,27 +370,37 @@ export function EmployeeProfileDrawer({
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40">
       <div className="w-full max-w-2xl bg-white h-full border-l border-slate-200 flex flex-col shadow-2xl">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4 shrink-0">
-          <div className="flex items-start gap-3 min-w-0">
-            <img
-              src={MOIL_LOGO_URL}
-              alt="MOIL Limited official logo"
-              className="w-10 h-10 rounded-full bg-white ring-1 ring-slate-200 p-0.5 object-contain shrink-0 mt-0.5"
-            />
-            <div className="min-w-0">
-              <p className="text-xs font-mono text-slate-500 tabular-nums">
-                Emp No. {employee.empNo} · {employee.mineName}
-              </p>
-              <h2 className="font-display text-xl font-semibold text-slate-900 truncate mt-0.5">
-                {employee.employeeName}
-              </h2>
-              <p className="text-xs text-slate-600 mt-0.5">
-                {employee.designation || 'MOIL Employee'}
-                {employee.deleted ? ' · Soft-Deleted' : ''}
-              </p>
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 shrink-0">
+          <div className="flex items-start justify-between gap-3 min-w-0">
+            <div className="flex items-start gap-3 min-w-0">
+              <img
+                src={MOIL_LOGO_URL}
+                alt="MOIL Limited official logo"
+                className="w-10 h-10 rounded-full bg-white ring-1 ring-slate-200 p-0.5 object-contain shrink-0 mt-0.5"
+              />
+              <div className="min-w-0">
+                <p className="text-xs font-mono text-slate-500 tabular-nums truncate">
+                  Emp No. {employee.empNo} · {employee.mineName}
+                </p>
+                <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-900 truncate mt-0.5">
+                  {employee.employeeName}
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5 truncate">
+                  {employee.designation || 'MOIL Employee'}
+                  {employee.deleted ? ' · Soft-Deleted' : ''}
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="sm:hidden p-1.5 text-slate-400 hover:text-slate-700 shrink-0 cursor-pointer"
+              aria-label="Close profile"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0 justify-end">
+          <div className="flex flex-wrap items-center gap-2 shrink-0 sm:justify-end">
             <button
               type="button"
               disabled={pdfBusy !== null}
@@ -413,7 +423,7 @@ export function EmployeeProfileDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-slate-700"
+              className="hidden sm:inline-flex p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
               aria-label="Close profile"
             >
               <X className="w-5 h-5" />

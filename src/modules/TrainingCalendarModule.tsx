@@ -885,96 +885,104 @@ export function TrainingCalendarModule() {
               </div>
             </div>
 
-            {/* Weekday Header */}
-            <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
-              {WEEKDAYS.map((wd) => (
-                <div
-                  key={wd}
-                  className="py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-slate-500 border-r last:border-r-0 border-slate-100"
-                >
-                  {wd}
-                </div>
-              ))}
-            </div>
+            <p className="sm:hidden px-4 py-1.5 text-[11px] text-slate-500 bg-slate-50 border-b border-slate-100">
+              Swipe left/right to view all days of the week
+            </p>
 
-            {/* Day Cells */}
-            <div className="grid grid-cols-7">
-              {calendarCells.map((cell) => {
-                const dayEvents = eventsByDay.get(cell.iso) || [];
-                const isToday = cell.iso === todayIso;
-                const isSelected = cell.iso === selectedDayIso;
-                return (
-                  <div
-                    key={cell.iso}
-                    onClick={() => setSelectedDayIso(cell.iso)}
-                    className={`min-h-[96px] sm:min-h-[108px] p-1.5 border-r border-b border-slate-100 transition-colors cursor-pointer flex flex-col ${
-                      !cell.inMonth
-                        ? 'bg-slate-50/70 text-slate-400'
-                        : isSelected
-                          ? 'bg-[#0F2744]/[0.03] ring-1 ring-inset ring-[#0F2744]/30'
-                          : 'bg-white hover:bg-slate-50/80'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span
-                        className={`text-xs font-medium tabular-nums inline-flex items-center justify-center w-6 h-6 rounded-full ${
-                          isToday
-                            ? 'bg-[#B91C1C] text-white font-semibold'
+            <div className="overflow-x-auto">
+              <div className="min-w-[660px]">
+                {/* Weekday Header */}
+                <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
+                  {WEEKDAYS.map((wd) => (
+                    <div
+                      key={wd}
+                      className="py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-slate-500 border-r last:border-r-0 border-slate-100"
+                    >
+                      {wd}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Day Cells */}
+                <div className="grid grid-cols-7">
+                  {calendarCells.map((cell) => {
+                    const dayEvents = eventsByDay.get(cell.iso) || [];
+                    const isToday = cell.iso === todayIso;
+                    const isSelected = cell.iso === selectedDayIso;
+                    return (
+                      <div
+                        key={cell.iso}
+                        onClick={() => setSelectedDayIso(cell.iso)}
+                        className={`min-h-[96px] sm:min-h-[108px] p-1.5 border-r border-b border-slate-100 transition-colors cursor-pointer flex flex-col ${
+                          !cell.inMonth
+                            ? 'bg-slate-50/70 text-slate-400'
                             : isSelected
-                              ? 'text-[#0F2744] font-semibold'
-                              : cell.inMonth
-                                ? 'text-slate-700'
-                                : 'text-slate-400'
+                              ? 'bg-[#0F2744]/[0.03] ring-1 ring-inset ring-[#0F2744]/30'
+                              : 'bg-white hover:bg-slate-50/80'
                         }`}
                       >
-                        {cell.day}
-                      </span>
-                      {isAdmin && cell.inMonth && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openScheduleModal(cell.iso, mineFilter || undefined);
-                          }}
-                          className="p-0.5 text-slate-300 hover:text-[#B91C1C] rounded cursor-pointer"
-                          title={`Schedule workshop on ${cell.iso}`}
-                          aria-label={`Schedule on ${cell.iso}`}
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="space-y-1 flex-1">
-                      {dayEvents.slice(0, 3).map((prog) => {
-                        const st = getStatusStyles(prog.status);
-                        return (
-                          <button
-                            key={prog.id}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActiveProgramme(prog);
-                            }}
-                            className={`w-full text-left px-1.5 py-0.5 rounded border text-[10px] leading-tight truncate cursor-pointer transition-colors ${st.chip}`}
-                            title={`${prog.name} · ${prog.mineName || 'MOIL'} · ${prog.status}`}
+                        <div className="flex items-center justify-between mb-1">
+                          <span
+                            className={`text-xs font-medium tabular-nums inline-flex items-center justify-center w-6 h-6 rounded-full ${
+                              isToday
+                                ? 'bg-[#B91C1C] text-white font-semibold'
+                                : isSelected
+                                  ? 'text-[#0F2744] font-semibold'
+                                  : cell.inMonth
+                                    ? 'text-slate-700'
+                                    : 'text-slate-400'
+                            }`}
                           >
-                            <span className="font-semibold">{prog.name}</span>
-                            {prog.mineName && (
-                              <span className="opacity-75 hidden sm:inline"> · {prog.mineName}</span>
-                            )}
-                          </button>
-                        );
-                      })}
-                      {dayEvents.length > 3 && (
-                        <p className="text-[10px] font-medium text-slate-500 px-1">
-                          +{dayEvents.length - 3} more
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+                            {cell.day}
+                          </span>
+                          {isAdmin && cell.inMonth && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openScheduleModal(cell.iso, mineFilter || undefined);
+                              }}
+                              className="p-0.5 text-slate-300 hover:text-[#B91C1C] rounded cursor-pointer"
+                              title={`Schedule workshop on ${cell.iso}`}
+                              aria-label={`Schedule on ${cell.iso}`}
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="space-y-1 flex-1">
+                          {dayEvents.slice(0, 3).map((prog) => {
+                            const st = getStatusStyles(prog.status);
+                            return (
+                              <button
+                                key={prog.id}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveProgramme(prog);
+                                }}
+                                className={`w-full text-left px-1.5 py-0.5 rounded border text-[10px] leading-tight truncate cursor-pointer transition-colors ${st.chip}`}
+                                title={`${prog.name} · ${prog.mineName || 'MOIL'} · ${prog.status}`}
+                              >
+                                <span className="font-semibold">{prog.name}</span>
+                                {prog.mineName && (
+                                  <span className="opacity-75 hidden sm:inline"> · {prog.mineName}</span>
+                                )}
+                              </button>
+                            );
+                          })}
+                          {dayEvents.length > 3 && (
+                            <p className="text-[10px] font-medium text-slate-500 px-1">
+                              +{dayEvents.length - 3} more
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
 
